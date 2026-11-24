@@ -1,15 +1,15 @@
-import {Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View} from "react-native"
+import {KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View} from "react-native"
+import {Ionicons} from "@expo/vector-icons"
 import {SafeAreaView} from "react-native-safe-area-context"
 import {useEffect, useState} from "react"
 import {useRouter} from "expo-router"
-import {Colors} from "@/constants/Colors"
+import {fonts, palette, type} from "@/constants/theme"
 import {Input} from "@/components/ui/Input"
 import {Button} from "@/components/ui/Button"
 import {CustomAlertManager} from "@/components/customAlert/CustomAlert";
 import {supabase} from "@/lib/supabase";
 
 export default function ResetPasswordScreen() {
-    const colors = Colors.light
     const router = useRouter()
 
     const [newPassword, setNewPassword] = useState("")
@@ -98,31 +98,27 @@ export default function ResetPasswordScreen() {
 
     if (!isValidSession) {
         return (
-            <SafeAreaView style={[styles.container, {backgroundColor: colors.background}]}>
-                <View style={styles.centerContent}>
-                    <Text style={[styles.title, {color: colors.text}]}>Chargement...</Text>
-                </View>
+            <SafeAreaView style={[styles.container, styles.centerContent]}>
+                <Text style={type.meta}>Chargement…</Text>
             </SafeAreaView>
         )
     }
 
     return (
-        <SafeAreaView style={[styles.container, {backgroundColor: colors.background}]}>
-            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.keyboardView}>
+        <SafeAreaView style={styles.container}>
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{flex: 1}}>
                 <ScrollView
                     contentContainerStyle={styles.scrollContent}
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={false}
                 >
-                    <View style={styles.logoContainer}>
-                        <Image source={require("@/assets/images/logo.png")} style={styles.logo} resizeMode="contain"/>
+                    <View style={styles.icon}>
+                        <Ionicons name="key-outline" size={40} color={palette.ink}/>
                     </View>
 
-                    <View style={styles.header}>
-                        <Text style={[styles.title, {color: colors.text}]}>Nouveau mot de passe</Text>
-                        <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
-                            Choisis un nouveau mot de passe sécurisé pour ton compte
-                        </Text>
+                    <View style={{gap: 8}}>
+                        <Text style={type.hero}>Nouveau mot de passe</Text>
+                        <Text style={styles.subtitle}>Choisis un nouveau mot de passe sécurisé pour ton compte.</Text>
                     </View>
 
                     <View style={styles.form}>
@@ -132,15 +128,8 @@ export default function ResetPasswordScreen() {
                             value={newPassword}
                             onChangeText={setNewPassword}
                             secureTextEntry
+                            hint="8 caractères min., 1 majuscule, 1 minuscule, 1 chiffre et 1 caractère spécial."
                         />
-
-                        <View style={styles.passwordHint}>
-                            <Text style={[styles.hintText, {color: colors.textSecondary}]}>
-                                Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule, un
-                                chiffre et un
-                                caractère spécial.
-                            </Text>
-                        </View>
 
                         <Input
                             label="Confirmer le mot de passe"
@@ -151,10 +140,9 @@ export default function ResetPasswordScreen() {
                         />
 
                         <Button
-                            title={loading ? "Réinitialisation..." : "Réinitialiser le mot de passe"}
+                            title="Enregistrer le mot de passe"
                             onPress={handleResetPassword}
                             loading={loading}
-                            style={styles.button}
                         />
                     </View>
                 </ScrollView>
@@ -166,50 +154,35 @@ export default function ResetPasswordScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+        backgroundColor: palette.paper,
     },
-    keyboardView: {
-        flex: 1,
+    centerContent: {
+        alignItems: "center",
+        justifyContent: "center",
     },
     scrollContent: {
         flexGrow: 1,
-        padding: 20,
+        paddingHorizontal: 20,
+        paddingTop: 40,
+        paddingBottom: 28,
+        gap: 24,
     },
-    centerContent: {
-        flex: 1,
+    icon: {
+        width: 84,
+        height: 84,
+        borderRadius: 26,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
         justifyContent: "center",
-        alignItems: "center",
-    },
-    logoContainer: {
-        alignItems: "center",
-        marginVertical: 32,
-    },
-    logo: {
-        width: 120,
-        height: 120,
-    },
-    header: {
-        marginBottom: 32,
-    },
-    title: {
-        fontSize: 28,
-        fontWeight: "700",
-        marginBottom: 8,
+        transform: [{rotate: "-6deg"}],
     },
     subtitle: {
+        fontFamily: fonts.regular,
         fontSize: 15,
         lineHeight: 22,
+        color: palette.muted,
     },
     form: {
         gap: 16,
-    },
-    passwordHint: {
-        marginTop: -8,
-    },
-    hintText: {
-        fontSize: 13,
-        lineHeight: 18,
-    },
-    button: {
-        marginTop: 8,
     },
 })

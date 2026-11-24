@@ -1,6 +1,6 @@
 import type React from "react"
 import {Modal, StyleSheet, Text, TouchableOpacity, View} from "react-native"
-import {Colors} from "@/constants/Colors"
+import {fonts, palette, radius} from "@/constants/theme"
 import {Ionicons} from "@expo/vector-icons"
 
 type AlertType = "success" | "error" | "info" | "warning" | "confirm"
@@ -31,15 +31,15 @@ export const CustomAlert: React.FC<CustomAlertProps> = ({
     const getIcon = () => {
         switch (type) {
             case "success":
-                return {name: "checkmark-circle", color: "#10B981"}
+                return {name: "checkmark", color: palette.greenDark, bg: palette.greenSoft}
             case "error":
-                return {name: "close-circle", color: "#EF4444"}
+                return {name: "close", color: palette.tomatoDark, bg: palette.tomatoSoft}
             case "warning":
-                return {name: "warning", color: "#F59E0B"}
+                return {name: "warning-outline", color: palette.mustardDark, bg: palette.mustardSoft}
             case "confirm":
-                return {name: "help-circle", color: Colors.light.primary}
+                return {name: "help", color: palette.ink, bg: palette.mustard}
             default:
-                return {name: "information-circle", color: Colors.light.primary}
+                return {name: "information", color: palette.ink, bg: palette.mustard}
         }
     }
 
@@ -56,8 +56,8 @@ export const CustomAlert: React.FC<CustomAlertProps> = ({
         <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
             <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
                 <TouchableOpacity activeOpacity={1} style={styles.container}>
-                    <View style={styles.iconContainer}>
-                        <Ionicons name={icon.name as any} size={50} color={icon.color}/>
+                    <View style={[styles.iconContainer, {backgroundColor: icon.bg}]}>
+                        <Ionicons name={icon.name as any} size={30} color={icon.color}/>
                     </View>
 
                     <Text style={styles.title}>{title}</Text>
@@ -117,72 +117,79 @@ export const CustomAlertManager = {
 const styles = StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
+        backgroundColor: palette.inkOverlay,
         justifyContent: "center",
         alignItems: "center",
+        padding: 24,
     },
     container: {
-        backgroundColor: "#FFFFFF",
-        borderRadius: 20,
+        backgroundColor: palette.white,
+        borderRadius: radius.sheet,
         padding: 24,
-        width: "85%",
-        maxWidth: 400,
+        width: "100%",
+        maxWidth: 380,
         alignItems: "center",
-        shadowColor: "#000",
-        shadowOffset: {width: 0, height: 10},
-        shadowOpacity: 0.3,
-        shadowRadius: 20,
-        elevation: 10,
     },
     iconContainer: {
-        marginBottom: 16,
+        width: 60,
+        height: 60,
+        borderRadius: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 14,
+        transform: [{rotate: "-6deg"}],
     },
     title: {
-        fontSize: 20,
-        fontWeight: "700",
-        color: Colors.light.text,
-        marginBottom: 8,
+        fontFamily: fonts.display,
+        fontSize: 22,
+        letterSpacing: -0.4,
+        color: palette.ink,
         textAlign: "center",
+        marginBottom: 6,
     },
     message: {
+        fontFamily: fonts.regular,
         fontSize: 15,
-        color: Colors.light.textSecondary,
-        marginBottom: 24,
-        textAlign: "center",
         lineHeight: 22,
+        color: palette.muted,
+        textAlign: "center",
+        marginBottom: 20,
     },
     buttonsContainer: {
         flexDirection: "row",
-        gap: 12,
+        gap: 10,
         width: "100%",
     },
     button: {
         flex: 1,
-        backgroundColor: Colors.light.primary,
-        paddingVertical: 14,
-        borderRadius: 12,
+        height: 50,
+        borderRadius: radius.md,
+        backgroundColor: palette.ink,
         alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 10,
     },
     buttonSingle: {
         flex: 1,
     },
     buttonCancel: {
-        backgroundColor: Colors.light.surface,
-        borderWidth: 1,
-        borderColor: Colors.light.border,
+        backgroundColor: palette.white,
+        borderWidth: 1.5,
+        borderColor: palette.ink,
     },
     buttonDestructive: {
-        backgroundColor: "#EF4444",
+        backgroundColor: palette.tomatoDark,
     },
     buttonText: {
-        fontSize: 16,
-        fontWeight: "600",
-        color: "#FFFFFF",
+        fontFamily: fonts.semibold,
+        fontSize: 15,
+        color: palette.white,
+        textAlign: "center",
     },
     buttonTextCancel: {
-        color: Colors.light.text,
+        color: palette.ink,
     },
     buttonTextDestructive: {
-        color: "#FFFFFF",
+        color: palette.white,
     },
 })

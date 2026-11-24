@@ -1,49 +1,50 @@
-import {KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from "react-native"
-import {SafeAreaView} from "react-native-safe-area-context"
-import {useState} from "react"
-import {useRouter} from "expo-router"
-import {Colors} from "@/constants/Colors"
-import {useAuth} from "@/contexts/AuthContext"
-import {Input} from "@/components/ui/Input"
-import {Button} from "@/components/ui/Button"
-import {CustomAlertManager} from "@/components/customAlert/CustomAlert";
-import {supabase} from "@/lib/supabase";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { SafeAreaView } from "react-native-safe-area-context"
+import { useState } from "react"
+import { useRouter } from "expo-router"
+import { useAuth } from "@/contexts/AuthContext"
+import { Input } from "@/components/ui/Input"
+import { Button } from "@/components/ui/Button"
+import { BackButton, PriceTag } from "@/components/ui/kit"
+import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
+import { fonts, palette, type } from "@/constants/theme"
 
 export default function LoginScreen() {
-    const colors = Colors.light
     const router = useRouter()
-    const {signIn} = useAuth()
+    const { signIn } = useAuth()
 
     const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
     const [loading, setLoading] = useState(false)
 
+    const close = () => (router.canGoBack() ? router.back() : router.replace("/"))
+
     const handleLogin = async () => {
         if (!email || !password) {
-            CustomAlertManager.alert("Erreur", "Merci de remplir tous les champs", "error")
+            CustomAlertManager.alert("Champs manquants", "Merci de remplir ton e-mail et ton mot de passe.", "error")
             return
         }
 
         try {
             setLoading(true)
-            const {error} = await signIn(email, password)
+            const { error } = await signIn(email, password)
 
             if (error) {
                 const raw = (error.message || "").toLowerCase()
                 let errorMessage = "Une erreur est survenue lors de la connexion. Réessaie."
                 if (raw.includes("invalid login credentials")) {
-                    errorMessage = "Email ou mot de passe incorrect"
+                    errorMessage = "E-mail ou mot de passe incorrect"
                 } else if (raw.includes("email not confirmed")) {
-                    errorMessage = "Merci de confirmer ton email avant de te connecter"
+                    errorMessage = "Merci de confirmer ton e-mail avant de te connecter"
                 } else if (raw.includes("invalid email")) {
-                    errorMessage = "Format d'email invalide"
+                    errorMessage = "Format d'e-mail invalide"
                 }
 
                 CustomAlertManager.alert("Erreur de connexion", errorMessage, "error")
                 return
             }
 
-            router.back()
+            close()
         } catch (error: any) {
             CustomAlertManager.alert("Erreur de connexion", "Une erreur est survenue", "error")
         } finally {
@@ -51,95 +52,74 @@ export default function LoginScreen() {
         }
     }
 
-    const handleForgotPassword = async () => {
-        if (!email) {
-            CustomAlertManager.alert(
-                "Email requis",
-                "Merci d'entrer ton email pour recevoir le lien de réinitialisation",
-                "info",
-            )
-            return
-        }
-
-        try {
-            const {error} = await supabase.auth.resetPasswordForEmail(email)
-
-            if (error) {
-                const raw = (error.message || "").toLowerCase()
-                let errorMessage = "Impossible d'envoyer l'email pour le moment. Réessaie."
-                if (raw.includes("invalid email")) {
-                    errorMessage = "Format d'email invalide"
-                } else if (raw.includes("not found")) {
-                    errorMessage = "Aucun compte ne correspond à cet email"
-                }
-                throw new Error(errorMessage)
-            }
-
-            CustomAlertManager.alert(
-                "Email envoyé !",
-                "Consulte ta boîte mail pour réinitialiser ton mot de passe",
-                "success",
-            )
-        } catch (error: any) {
-            CustomAlertManager.alert("Erreur", error.message, "error")
-        }
-    }
-
     return (
-        <SafeAreaView style={[styles.container, {backgroundColor: colors.background}]}>
-            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.keyboardView}>
+        <SafeAreaView style={styles.container}>
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
                 <ScrollView
                     contentContainerStyle={styles.scrollContent}
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={false}
                 >
+                    <PriceTag price={4.2} size="lg" rotate={-10} style={styles.sticker} />
+
+                    <BackButton onPress={close} label="Fermer" />
+
                     <View style={styles.header}>
-                        <Text style={[styles.title, {color: colors.text}]}>Connexion</Text>
-                        <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
-                            Connecte-toi pour accéder à tes favoris
+                        <Text style={styles.wordmark}>
+                            stud<Text style={{ color: palette.tomato }}>'</Text>table
                         </Text>
+                        <Text style={type.hero}>{"Content de te\nrevoir."}</Text>
+                        <Text style={styles.subtitle}>Connecte-toi pour retrouver tes favoris et laisser des avis.</Text>
                     </View>
 
                     <View style={styles.form}>
                         <Input
-                            label="Email"
-                            placeholder="ton-email@exemple.com"
+                            label="E-mail"
+                            placeholder="toi@exemple.be"
                             value={email}
                             onChangeText={setEmail}
                             autoCapitalize="none"
+                            autoComplete="email"
                             keyboardType="email-address"
+                            textContentType="emailAddress"
                         />
 
-                        <Input
-                            label="Mot de passe"
-                            placeholder="••••••••"
-                            value={password}
-                            onChangeText={setPassword}
-                            secureTextEntry
-                        />
-
-                        <TouchableOpacity onPress={handleForgotPassword} style={styles.forgotPassword}>
-                            <Text style={[styles.forgotPasswordText, {color: colors.primary}]}>Mot de passe oublié
-                                ?</Text>
-                        </TouchableOpacity>
-
-                        <Button
-                            title={loading ? "Connexion..." : "Se connecter"}
-                            onPress={handleLogin}
-                            loading={loading}
-                            style={styles.button}
-                        />
-
-                        <View style={styles.footer}>
-                            <Text style={[styles.footerText, {color: colors.textSecondary}]}>Pas encore de compte
-                                ?</Text>
-                            <Button
-                                title="S'inscrire"
-                                onPress={() => router.push("/auth/signup")}
-                                variant="outline"
-                                style={styles.linkButton}
+                        <View style={{ gap: 6 }}>
+                            <Input
+                                label="Mot de passe"
+                                placeholder="••••••••"
+                                value={password}
+                                onChangeText={setPassword}
+                                secureTextEntry
+                                autoComplete="password"
+                                textContentType="password"
                             />
+                            <TouchableOpacity
+                                onPress={() =>
+                                    router.push({ pathname: "/auth/forgot-password", params: email ? { email } : {} })
+                                }
+                                style={styles.forgot}
+                                accessibilityRole="link"
+                            >
+                                <Text style={styles.forgotText}>Mot de passe oublié ?</Text>
+                            </TouchableOpacity>
                         </View>
+
+                        <Button title="Se connecter" onPress={handleLogin} loading={loading} />
+                    </View>
+
+                    <View style={{ flex: 1, minHeight: 24 }} />
+
+                    <View style={styles.footer}>
+                        <View style={styles.dividerRow}>
+                            <View style={styles.divider} />
+                            <Text style={type.meta}>Pas encore de compte ?</Text>
+                            <View style={styles.divider} />
+                        </View>
+                        <Button title="Créer un compte" variant="outline" onPress={() => router.replace("/auth/signup")} />
+                        <TouchableOpacity onPress={close} style={styles.guest} accessibilityRole="button">
+                            <Text style={styles.guestText}>Continuer sans compte</Text>
+                        </TouchableOpacity>
                     </View>
                 </ScrollView>
             </KeyboardAvoidingView>
@@ -150,48 +130,73 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-    },
-    keyboardView: {
-        flex: 1,
+        backgroundColor: palette.paper,
     },
     scrollContent: {
         flexGrow: 1,
-        padding: 20,
+        paddingHorizontal: 20,
+        paddingTop: 12,
+        paddingBottom: 20,
+        gap: 24,
+    },
+    sticker: {
+        position: "absolute",
+        right: -18,
+        top: 56,
+        paddingRight: 36,
     },
     header: {
-        marginBottom: 32,
+        gap: 10,
+        marginTop: 24,
     },
-    title: {
-        fontSize: 28,
-        fontWeight: "700",
-        marginBottom: 8,
+    wordmark: {
+        fontFamily: fonts.display,
+        fontSize: 20,
+        letterSpacing: -0.8,
+        color: palette.ink,
     },
     subtitle: {
+        fontFamily: fonts.regular,
         fontSize: 15,
+        lineHeight: 22,
+        color: palette.muted,
+        maxWidth: 300,
     },
     form: {
         gap: 16,
     },
-    forgotPassword: {
+    forgot: {
         alignSelf: "flex-end",
-        marginTop: -8,
+        paddingVertical: 4,
     },
-    forgotPasswordText: {
-        fontSize: 14,
-        fontWeight: "600",
-    },
-    button: {
-        marginTop: 8,
+    forgotText: {
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.ink,
+        textDecorationLine: "underline",
     },
     footer: {
-        marginTop: 24,
+        gap: 12,
+    },
+    dividerRow: {
+        flexDirection: "row",
         alignItems: "center",
         gap: 12,
     },
-    footerText: {
-        fontSize: 14,
+    divider: {
+        flex: 1,
+        height: 1,
+        backgroundColor: palette.line,
     },
-    linkButton: {
-        width: "100%",
+    guest: {
+        alignSelf: "center",
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+    },
+    guestText: {
+        fontFamily: fonts.medium,
+        fontSize: 14,
+        color: palette.muted,
+        textDecorationLine: "underline",
     },
 })
