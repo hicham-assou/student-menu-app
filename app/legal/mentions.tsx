@@ -1,31 +1,23 @@
-import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
-import { Stack } from "expo-router"
+import {Linking, Text, TouchableOpacity, View} from "react-native"
+import {LegalScreen, legal} from "@/components/legal/LegalLayout"
+import {palette} from "@/constants/theme"
 import { Ionicons } from "@expo/vector-icons"
-import { useColorScheme } from "@/components/useColorScheme.web"
-import { Colors } from "@/constants/Colors"
 
 export default function MentionsScreen() {
-    const colorScheme = useColorScheme() ?? "light"
-    const colors = Colors[colorScheme]
-
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-            <Stack.Screen options={{ title: "Mentions légales", headerBackTitle: "Retour" }} />
-            <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-                <Text style={[styles.title, { color: colors.text }]}>Mentions Légales</Text>
+        <LegalScreen current="mentions" title="Mentions légales">
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>1. Éditeur de l'application</Text>
-                <Text style={[styles.paragraph, { color: colors.text }]}>
+                <Text style={legal.sectionTitle}>1. Éditeur de l'application</Text>
+                <Text style={legal.paragraph}>
                     Raison sociale : AAD Services SRL{"\n"}
                     Siège social : Rue des Quatre-Vents 108, 1080 Bruxelles, Belgique{"\n"}
                     Numéro d'entreprise : BE 1016.041.643{"\n"}
                     Email : StudTable@outlook.com{"\n"}
                 </Text>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>2. Hébergement</Text>
+                <Text style={legal.sectionTitle}>2. Hébergement</Text>
 
-                <Text style={[styles.paragraph, { color: colors.text }]}>
+                <Text style={legal.paragraph}>
                     Base de données hébergée par :{"\n"}
                     Supabase Inc.{"\n"}
                     970 Toa Payoh North, #07-04{"\n"}
@@ -33,8 +25,8 @@ export default function MentionsScreen() {
                     Site web : aad-services.com
                 </Text>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>3. Propriété intellectuelle</Text>
-                <Text style={[styles.paragraph, { color: colors.text }]}>
+                <Text style={legal.sectionTitle}>3. Propriété intellectuelle</Text>
+                <Text style={legal.paragraph}>
                     L'ensemble du contenu de l'application Stud'Table (textes, images, logos, icônes, code source) est
                     la
                     propriété exclusive de AAD Services SRL, sauf mention contraire.{"\n\n"}
@@ -45,8 +37,8 @@ export default function MentionsScreen() {
                     belge.
                 </Text>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>4. Protection des données personnelles</Text>
-                <Text style={[styles.paragraph, { color: colors.text }]}>
+                <Text style={legal.sectionTitle}>4. Protection des données personnelles</Text>
+                <Text style={legal.paragraph}>
                     Conformément au Règlement Général sur la Protection des Données (RGPD) et à la loi belge du 30
                     juillet 2018,
                     vous disposez d'un droit d'accès, de rectification, d'effacement et de portabilité de vos données
@@ -55,8 +47,8 @@ export default function MentionsScreen() {
                     Email : StudTable@outlook.com
                 </Text>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>5. Responsabilité</Text>
-                <Text style={[styles.paragraph, { color: colors.text }]}>
+                <Text style={legal.sectionTitle}>5. Responsabilité</Text>
+                <Text style={legal.paragraph}>
                     Stud'Table s'efforce de fournir des informations précises et à jour. Toutefois, nous ne
                     garantissons pas
                     l'exactitude, l'exhaustivité ou la pertinence des informations diffusées.{"\n\n"}
@@ -66,92 +58,34 @@ export default function MentionsScreen() {
                     établissements eux-mêmes.
                 </Text>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>6. Liens hypertextes</Text>
-                <Text style={[styles.paragraph, { color: colors.text }]}>
+                <Text style={legal.sectionTitle}>6. Liens hypertextes</Text>
+                <Text style={legal.paragraph}>
                     L'application peut contenir des liens vers des sites externes. Stud'Table n'exerce aucun contrôle
                     sur ces
                     sites et décline toute responsabilité quant à leur contenu.
                 </Text>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>7. Droit applicable</Text>
-                <Text style={[styles.paragraph, { color: colors.text }]}>
+                <Text style={legal.sectionTitle}>7. Droit applicable</Text>
+                <Text style={legal.paragraph}>
                     Les présentes mentions légales sont régies par le droit belge. Tout litige relatif à l'utilisation
                     de
                     l'application Stud'Table sera soumis à la compétence exclusive des tribunaux de Bruxelles.
                 </Text>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>8. Contact</Text>
+                <Text style={legal.sectionTitle}>8. Contact</Text>
                 <TouchableOpacity
-                    style={[styles.contactCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                    style={legal.contactCard}
                     onPress={() => Linking.openURL("mailto:StudTable@outlook.com")}
                 >
-                    <View style={[styles.iconContainer, { backgroundColor: `${colors.primary}20` }]}>
-                        <Ionicons name="mail" size={24} color={colors.primary} />
+                    <View style={legal.iconContainer}>
+                        <Ionicons name="mail" size={24} color={palette.ink} />
                     </View>
-                    <View style={styles.contactInfo}>
-                        <Text style={[styles.contactLabel, { color: colors.textSecondary }]}>Email</Text>
-                        <Text style={[styles.contactValue, { color: colors.text }]}>StudTable@outlook.com</Text>
+                    <View style={legal.contactInfo}>
+                        <Text style={legal.contactLabel}>Email</Text>
+                        <Text style={legal.contactValue}>StudTable@outlook.com</Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                    <Ionicons name="chevron-forward" size={20} color={palette.muted} />
                 </TouchableOpacity>
-                <View style={styles.footer} />
-            </ScrollView>
-        </SafeAreaView>
+        </LegalScreen>
     )
 }
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-    },
-    content: {
-        flex: 1,
-        padding: 20,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: "700",
-        marginBottom: 24,
-    },
-    sectionTitle: {
-        fontSize: 18,
-        fontWeight: "600",
-        marginTop: 24,
-        marginBottom: 12,
-    },
-    paragraph: {
-        fontSize: 15,
-        lineHeight: 24,
-        marginBottom: 12,
-    },
-    contactCard: {
-        flexDirection: "row",
-        alignItems: "center",
-        padding: 16,
-        borderRadius: 12,
-        borderWidth: 1,
-        marginTop: 12,
-    },
-    iconContainer: {
-        width: 48,
-        height: 48,
-        borderRadius: 12,
-        justifyContent: "center",
-        alignItems: "center",
-        marginRight: 16,
-    },
-    contactInfo: {
-        flex: 1,
-    },
-    contactLabel: {
-        fontSize: 12,
-        marginBottom: 2,
-    },
-    contactValue: {
-        fontSize: 16,
-        fontWeight: "600",
-    },
-    footer: {
-        height: 40,
-    },
-})

@@ -1,22 +1,23 @@
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
-import { useRouter } from "expo-router"
+import { useFocusEffect, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
-import { Colors } from "@/constants/Colors"
-import { useAuth } from "@/contexts/AuthContext"
-import { Button } from "@/components/ui/Button"
 import * as ImagePicker from "expo-image-picker"
-import { useState } from "react"
+import { useCallback, useState } from "react"
+import { useAuth } from "@/contexts/AuthContext"
 import { supabase } from "@/lib/supabase"
+import { getFavorites } from "@/lib/favorites"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
+import { Button } from "@/components/ui/Button"
+import { GroupLabel, initials } from "@/components/ui/kit"
+import { fonts, palette, radius, TAB_BAR_SPACE, type } from "@/constants/theme"
 
 const APP_VERSION = "1.0.0"
-const colors = Colors.light
 
 interface MenuRowProps {
     icon: keyof typeof Ionicons.glyphMap
-    iconColor: string
-    iconBg: string
+    iconColor?: string
+    iconBg?: string
     label: string
     onPress: () => void
     isLast?: boolean
@@ -24,15 +25,20 @@ interface MenuRowProps {
 
 function MenuRow({ icon, iconColor, iconBg, label, onPress, isLast }: MenuRowProps) {
     return (
-        <TouchableOpacity onPress={onPress} style={[styles.menuItem, !isLast && styles.menuItemBorder]} activeOpacity={0.6}>
-            <View style={styles.menuItemLeft}>
-                <View style={[styles.iconContainer, { backgroundColor: iconBg }]}>
-                    <Ionicons name={icon} size={19} color={iconColor} />
-                </View>
-                <Text style={[styles.menuItemText, { color: colors.text }]}>{label}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={19} color="#C7C0B8" />
-        </TouchableOpacity>
+        <>
+            <TouchableOpacity onPress={onPress} style={styles.menuItem} activeOpacity={0.6} accessibilityRole="button">
+                {iconBg ? (
+                    <View style={[styles.iconTile, { backgroundColor: iconBg }]}>
+                        <Ionicons name={icon} size={18} color={iconColor ?? palette.ink} />
+                    </View>
+                ) : (
+                    <Ionicons name={icon} size={20} color={palette.ink} />
+                )}
+                <Text style={[styles.menuItemText, !iconBg && { fontFamily: fonts.medium }]}>{label}</Text>
+                <Ionicons name="chevron-forward" size={18} color={palette.muted} />
+            </TouchableOpacity>
+            {!isLast && <View style={[styles.separator, { marginLeft: iconBg ? 62 : 46 }]} />}
+        </>
     )
 }
 
@@ -40,11 +46,37 @@ export default function ProfileScreen() {
     const router = useRouter()
     const { user, profile, signOut, deleteAccount, refreshProfile } = useAuth()
     const [uploading, setUploading] = useState(false)
+    const [counts, setCounts] = useState<{ favorites: number | null; reviews: number | null }>({
+        favorites: null,
+        reviews: null,
+    })
+
+    // Compteurs affichés dans la carte du profil
+    useFocusEffect(
+        useCallback(() => {
+            if (!user) return
+            let cancelled = false
+            ;(async () => {
+                try {
+                    const [favs, reviewsRes] = await Promise.all([
+                        getFavorites(),
+                        supabase.from("reviews").select("id", { count: "exact", head: true }).eq("user_id", user.id),
+                    ])
+                    if (!cancelled) setCounts({ favorites: favs.length, reviews: reviewsRes.count ?? 0 })
+                } catch {
+                    // Compteurs facultatifs : on garde l'affichage précédent
+                }
+            })()
+            return () => {
+                cancelled = true
+            }
+        }, [user]),
+    )
 
     const pickAndUploadAvatar = async () => {
         try {
             const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ['images'],
+                mediaTypes: ["images"],
                 allowsEditing: true,
                 aspect: [1, 1],
                 quality: 0.8,
@@ -65,9 +97,7 @@ export default function ProfileScreen() {
                     type: `image/${fileExt}`,
                 } as any)
 
-                const { error: uploadError } = await supabase.storage
-                    .from("restaurant-images")
-                    .upload(filePath, formData)
+                const { error: uploadError } = await supabase.storage.from("restaurant-images").upload(filePath, formData)
 
                 if (uploadError) throw uploadError
 
@@ -82,12 +112,12 @@ export default function ProfileScreen() {
 
                 if (updateError) throw updateError
 
-                CustomAlertManager.alert("Succès", "Ta photo de profil a été mise à jour", "success")
+                CustomAlertManager.alert("C'est fait", "Ta photo de profil a été mise à jour.", "success")
                 await refreshProfile()
             }
         } catch (error) {
             console.error("Error uploading avatar:", error)
-            CustomAlertManager.alert("Erreur", "Impossible d'uploader la photo", "error")
+            CustomAlertManager.alert("Erreur", "Impossible d'envoyer la photo", "error")
         } finally {
             setUploading(false)
         }
@@ -108,7 +138,7 @@ export default function ProfileScreen() {
             [
                 { text: "Annuler", style: "cancel" },
                 {
-                    text: "Supprimer définitivement",
+                    text: "Supprimer",
                     style: "destructive",
                     onPress: async () => {
                         try {
@@ -128,63 +158,61 @@ export default function ProfileScreen() {
         )
     }
 
-    const renderPublicSection = () => (
-        <>
-            <Text style={styles.sectionTitle}>À PROPOS</Text>
+    const renderAbout = () => (
+        <View>
+            <GroupLabel>À propos</GroupLabel>
             <View style={styles.group}>
+                <MenuRow icon="help-circle-outline" label="Aide & support" onPress={() => router.push("/legal/help")} />
+                <MenuRow icon="document-text-outline" label="Conditions d'utilisation" onPress={() => router.push("/legal/terms")} />
+                <MenuRow icon="shield-checkmark-outline" label="Politique de confidentialité" onPress={() => router.push("/legal/privacy")} />
                 <MenuRow
-                    icon="document-text-outline"
-                    iconColor="#78716C"
-                    iconBg="#F5F5F4"
+                    icon="information-circle-outline"
                     label="Mentions légales"
                     onPress={() => router.push("/legal/mentions")}
-                />
-                <MenuRow
-                    icon="shield-checkmark-outline"
-                    iconColor="#78716C"
-                    iconBg="#F5F5F4"
-                    label="Conditions d'utilisation"
-                    onPress={() => router.push("/legal/terms")}
-                />
-                <MenuRow
-                    icon="lock-closed-outline"
-                    iconColor="#78716C"
-                    iconBg="#F5F5F4"
-                    label="Politique de confidentialité"
-                    onPress={() => router.push("/legal/privacy")}
-                />
-                <MenuRow
-                    icon="help-circle-outline"
-                    iconColor="#78716C"
-                    iconBg="#F5F5F4"
-                    label="Aide & Support"
-                    onPress={() => router.push("/legal/help")}
                     isLast
                 />
             </View>
-
-            <View style={styles.versionContainer}>
-                <Text style={styles.versionText}>Version {APP_VERSION}</Text>
-            </View>
-        </>
+        </View>
     )
 
     if (!user) {
         return (
-            <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+            <SafeAreaView style={styles.container} edges={["top"]}>
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-                    <View style={styles.notLoggedInHeader}>
-                        <View style={styles.notLoggedInAvatar}>
-                            <Ionicons name="person-outline" size={44} color={colors.primary} />
+                    <View style={styles.hero}>
+                        <View style={styles.heroRing} />
+                        <View style={styles.guestAvatar}>
+                            <Ionicons name="person-outline" size={30} color={palette.ink} />
                         </View>
-                        <Text style={[styles.name, { color: colors.text }]}>Non connecté</Text>
-                        <Text style={[styles.notLoggedInSubtitle, { color: colors.textSecondary }]}>
-                            Connecte-toi pour accéder à ton profil
-                        </Text>
-                        <Button title="Se connecter" onPress={() => router.push("/auth/login")} style={styles.loginButton} />
+                        <View style={{ gap: 4 }}>
+                            <Text style={styles.heroName}>Pas encore connecté·e</Text>
+                            <Text style={styles.heroSub}>Garde tes favoris et laisse des avis en créant ton compte.</Text>
+                        </View>
+                        <View style={{ gap: 10 }}>
+                            <Button title="Se connecter" variant="mustard" onPress={() => router.push("/auth/login")} />
+                            <TouchableOpacity onPress={() => router.push("/auth/signup")} style={styles.heroLink}>
+                                <Text style={styles.heroLinkText}>Créer un compte</Text>
+                            </TouchableOpacity>
+                        </View>
                     </View>
 
-                    {renderPublicSection()}
+                    <View>
+                        <GroupLabel>Découvrir</GroupLabel>
+                        <View style={styles.group}>
+                            <MenuRow
+                                icon="add"
+                                iconBg="#D5E3CF"
+                                iconColor="#2F5A2A"
+                                label="Suggérer un resto"
+                                onPress={() => router.push("/suggest")}
+                                isLast
+                            />
+                        </View>
+                    </View>
+
+                    {renderAbout()}
+
+                    <Text style={styles.version}>Stud'Table · version {APP_VERSION}</Text>
                 </ScrollView>
             </SafeAreaView>
         )
@@ -194,80 +222,119 @@ export default function ProfileScreen() {
     const isOwner = profile?.role === "restaurant_owner"
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <SafeAreaView style={styles.container} edges={["top"]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-                {/* Header profil */}
-                <View style={styles.header}>
-                    <TouchableOpacity onPress={pickAndUploadAvatar} disabled={uploading} activeOpacity={0.8}>
-                        {profile?.avatar_url ? (
-                            <Image source={{ uri: profile.avatar_url }} style={styles.avatarImage} />
-                        ) : (
-                            <View style={[styles.avatarContainer, { backgroundColor: colors.primary }]}>
-                                <Text style={styles.avatarText}>{displayName.charAt(0).toUpperCase()}</Text>
+                {/* Carte profil */}
+                <View style={styles.hero}>
+                    <View style={styles.heroRing} />
+                    <View style={styles.heroTop}>
+                        <TouchableOpacity
+                            onPress={pickAndUploadAvatar}
+                            disabled={uploading}
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel="Changer ma photo de profil"
+                        >
+                            {profile?.avatar_url ? (
+                                <Image source={{ uri: profile.avatar_url }} style={styles.avatarImage} />
+                            ) : (
+                                <View style={styles.avatar}>
+                                    <Text style={styles.avatarText}>{initials(displayName)}</Text>
+                                </View>
+                            )}
+                            <View style={styles.cameraBadge}>
+                                {uploading ? (
+                                    <ActivityIndicator size="small" color={palette.ink} />
+                                ) : (
+                                    <Ionicons name="camera" size={13} color={palette.ink} />
+                                )}
                             </View>
-                        )}
-                        <View style={[styles.editIconContainer, { backgroundColor: colors.primary }]}>
-                            <Ionicons name="camera" size={15} color="#FFFFFF" />
+                        </TouchableOpacity>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.heroName} numberOfLines={1}>
+                                {displayName}
+                            </Text>
+                            <Text style={styles.heroSub} numberOfLines={1}>
+                                {user.email}
+                            </Text>
                         </View>
-                    </TouchableOpacity>
+                    </View>
 
-                    <Text style={[styles.name, { color: colors.text }]}>{displayName}</Text>
-                    <Text style={[styles.email, { color: colors.textSecondary }]}>{user.email}</Text>
-
-                    <View style={[styles.badge, { backgroundColor: isOwner ? "#FEF3C7" : "#FFF1E8" }]}>
-                        <Ionicons
-                            name={isOwner ? "business" : "school"}
-                            size={13}
-                            color={isOwner ? "#D97706" : colors.primary}
-                        />
-                        <Text style={[styles.badgeText, { color: isOwner ? "#D97706" : colors.primary }]}>
-                            {isOwner ? "Gérant" : "Étudiant"}
-                        </Text>
+                    <View style={styles.statsRow}>
+                        <TouchableOpacity style={styles.statBox} onPress={() => router.push("/(tabs)/favorites")}>
+                            <Text style={styles.statValue}>{counts.favorites ?? "–"}</Text>
+                            <Text style={styles.statLabel}>favori{(counts.favorites ?? 0) > 1 ? "s" : ""}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.statBox} onPress={() => router.push("/profile/reviews")}>
+                            <Text style={styles.statValue}>{counts.reviews ?? "–"}</Text>
+                            <Text style={styles.statLabel}>avis</Text>
+                        </TouchableOpacity>
+                        <View style={[styles.statBox, styles.statBoxAccent]}>
+                            <Text style={styles.statEyebrow}>Statut</Text>
+                            <Text style={styles.statRole}>{isOwner ? "Gérant·e" : "Étudiant·e"}</Text>
+                        </View>
                     </View>
                 </View>
 
-                {/* Gestion */}
-                <Text style={styles.sectionTitle}>GESTION</Text>
-                <View style={styles.group}>
-                    {isOwner && (
+                {/* Gestion (gérants) */}
+                {isOwner && (
+                    <View>
+                        <GroupLabel>Gestion</GroupLabel>
+                        <View style={styles.group}>
+                            <MenuRow
+                                icon="storefront-outline"
+                                iconBg={palette.mustard}
+                                label="Mes restaurants"
+                                onPress={() => router.push("/owner/restaurants")}
+                                isLast
+                            />
+                        </View>
+                    </View>
+                )}
+
+                {/* Activité */}
+                <View>
+                    <GroupLabel>Mon activité</GroupLabel>
+                    <View style={styles.group}>
                         <MenuRow
-                            icon="restaurant-outline"
-                            iconColor={colors.primary}
-                            iconBg="#FFF1E8"
-                            label="Mes restaurants"
-                            onPress={() => router.push("/owner/restaurants")}
+                            icon="heart-outline"
+                            iconBg={palette.tomatoSoft}
+                            iconColor={palette.tomatoDark}
+                            label="Mes favoris"
+                            onPress={() => router.push("/(tabs)/favorites")}
                         />
-                    )}
-                    <MenuRow
-                        icon="heart-outline"
-                        iconColor="#EF4444"
-                        iconBg="#FEE2E2"
-                        label="Mes favoris"
-                        onPress={() => router.push("/(tabs)/favorites")}
-                    />
-                    <MenuRow
-                        icon="star-outline"
-                        iconColor="#D97706"
-                        iconBg="#FEF3C7"
-                        label="Mes avis"
-                        onPress={() => router.push("/profile/reviews")}
-                        isLast
-                    />
+                        <MenuRow
+                            icon="star-outline"
+                            iconBg={palette.mustardSoft}
+                            iconColor={palette.mustardDark}
+                            label="Mes avis"
+                            onPress={() => router.push("/profile/reviews")}
+                        />
+                        <MenuRow
+                            icon="notifications-outline"
+                            iconBg="#CFE3EE"
+                            iconColor="#24597A"
+                            label="Notifications"
+                            onPress={() => router.push("/profile/notifications")}
+                        />
+                        <MenuRow
+                            icon="add"
+                            iconBg="#D5E3CF"
+                            iconColor="#2F5A2A"
+                            label="Suggérer un resto"
+                            onPress={() => router.push("/suggest")}
+                            isLast
+                        />
+                    </View>
                 </View>
 
-                {renderPublicSection()}
+                {renderAbout()}
 
-                {/* Déconnexion */}
-                <TouchableOpacity onPress={handleSignOut} style={styles.signOutButton} activeOpacity={0.7}>
-                    <Ionicons name="log-out-outline" size={20} color="#EF4444" />
-                    <Text style={styles.signOutText}>Se déconnecter</Text>
-                </TouchableOpacity>
-
-                {/* Suppression de compte (exigence Play Store) */}
-                <TouchableOpacity onPress={handleDeleteAccount} style={styles.deleteAccountButton} activeOpacity={0.6}>
-                    <Ionicons name="trash-outline" size={16} color="#A8A29E" />
-                    <Text style={styles.deleteAccountText}>Supprimer mon compte</Text>
-                </TouchableOpacity>
+                <View style={{ gap: 4 }}>
+                    <Button title="Se déconnecter" icon="log-out-outline" variant="outline" onPress={handleSignOut} />
+                    <Button title="Supprimer mon compte" variant="danger" size="sm" onPress={handleDeleteAccount} />
+                    <Text style={styles.version}>Stud'Table · version {APP_VERSION}</Text>
+                </View>
             </ScrollView>
         </SafeAreaView>
     )
@@ -276,176 +343,168 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+        backgroundColor: palette.paper,
     },
     content: {
+        paddingHorizontal: 16,
+        paddingTop: 16,
+        paddingBottom: TAB_BAR_SPACE,
+        gap: 24,
+    },
+    hero: {
+        backgroundColor: palette.ink,
+        borderRadius: radius.sheet,
         padding: 20,
-        paddingBottom: 110,
+        gap: 18,
+        overflow: "hidden",
     },
-    header: {
-        alignItems: "center",
-        paddingVertical: 24,
-        position: "relative",
-    },
-    avatarContainer: {
-        width: 92,
-        height: 92,
-        borderRadius: 46,
-        justifyContent: "center",
-        alignItems: "center",
-        marginBottom: 14,
-    },
-    avatarImage: {
-        width: 92,
-        height: 92,
-        borderRadius: 46,
-        marginBottom: 14,
-        borderWidth: 3,
-        borderColor: "#FFFFFF",
-    },
-    avatarText: {
-        fontSize: 38,
-        fontWeight: "700",
-        color: "#FFFFFF",
-    },
-    editIconContainer: {
+    heroRing: {
         position: "absolute",
-        bottom: 14,
-        right: 0,
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        justifyContent: "center",
-        alignItems: "center",
-        borderWidth: 3,
-        borderColor: "#FAFAF9",
+        right: -30,
+        bottom: -40,
+        width: 150,
+        height: 150,
+        borderRadius: 75,
+        borderWidth: 24,
+        borderColor: "rgba(255,201,60,0.12)",
     },
-    name: {
-        fontSize: 23,
-        fontWeight: "800",
-        marginBottom: 3,
-        letterSpacing: -0.4,
-    },
-    email: {
-        fontSize: 14,
-        marginBottom: 12,
-    },
-    badge: {
+    heroTop: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
-        paddingHorizontal: 13,
+        gap: 14,
+    },
+    avatar: {
+        width: 64,
+        height: 64,
+        borderRadius: 22,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
+        justifyContent: "center",
+        transform: [{ rotate: "-4deg" }],
+    },
+    avatarImage: {
+        width: 64,
+        height: 64,
+        borderRadius: 22,
+    },
+    avatarText: {
+        fontFamily: fonts.display,
+        fontSize: 24,
+        color: palette.ink,
+    },
+    cameraBadge: {
+        position: "absolute",
+        right: -4,
+        bottom: -4,
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        backgroundColor: palette.white,
+        borderWidth: 2,
+        borderColor: palette.ink,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    guestAvatar: {
+        width: 64,
+        height: 64,
+        borderRadius: 22,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
+        justifyContent: "center",
+        transform: [{ rotate: "-4deg" }],
+    },
+    heroName: {
+        fontFamily: fonts.display,
+        fontSize: 24,
+        letterSpacing: -0.5,
+        color: palette.white,
+    },
+    heroSub: {
+        fontFamily: fonts.medium,
+        fontSize: 14,
+        lineHeight: 20,
+        color: "rgba(255,255,255,0.72)",
+    },
+    heroLink: {
+        alignSelf: "center",
         paddingVertical: 6,
-        borderRadius: 20,
     },
-    badgeText: {
-        fontSize: 12.5,
-        fontWeight: "700",
+    heroLinkText: {
+        fontFamily: fonts.semibold,
+        fontSize: 15,
+        color: palette.white,
+        textDecorationLine: "underline",
     },
-    sectionTitle: {
+    statsRow: {
+        flexDirection: "row",
+        gap: 8,
+    },
+    statBox: {
+        flex: 1,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: radius.lg,
+        backgroundColor: "rgba(255,255,255,0.08)",
+    },
+    statBoxAccent: {
+        backgroundColor: palette.mustard,
+    },
+    statValue: {
+        fontFamily: fonts.display,
+        fontSize: 24,
+        color: palette.white,
+    },
+    statLabel: {
+        fontFamily: fonts.medium,
         fontSize: 12,
-        fontWeight: "700",
-        letterSpacing: 0.8,
-        color: "#A8A29E",
-        marginBottom: 10,
-        marginLeft: 4,
-        marginTop: 24,
+        color: "rgba(255,255,255,0.72)",
+    },
+    statEyebrow: {
+        fontFamily: fonts.bold,
+        fontSize: 11,
+        letterSpacing: 0.6,
+        textTransform: "uppercase",
+        color: palette.ink,
+    },
+    statRole: {
+        fontFamily: fonts.display,
+        fontSize: 16,
+        lineHeight: 22,
+        color: palette.ink,
     },
     group: {
-        backgroundColor: "#FFFFFF",
-        borderRadius: 18,
-        overflow: "hidden",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-        elevation: 2,
+        backgroundColor: palette.white,
+        borderRadius: radius.xl,
+        paddingVertical: 4,
     },
     menuItem: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
+        gap: 12,
+        minHeight: 56,
         paddingHorizontal: 14,
-        paddingVertical: 14,
     },
-    menuItemBorder: {
-        borderBottomWidth: 1,
-        borderBottomColor: "#F2EEE9",
-    },
-    menuItemLeft: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 13,
-    },
-    iconContainer: {
-        width: 38,
-        height: 38,
+    iconTile: {
+        width: 36,
+        height: 36,
         borderRadius: 11,
-        justifyContent: "center",
         alignItems: "center",
+        justifyContent: "center",
     },
     menuItemText: {
-        fontSize: 15.5,
-        fontWeight: "600",
+        flex: 1,
+        fontFamily: fonts.semibold,
+        fontSize: 15,
+        color: palette.ink,
     },
-    versionContainer: {
-        alignItems: "center",
-        paddingVertical: 20,
+    separator: {
+        height: 1,
+        backgroundColor: palette.lineSoft,
     },
-    versionText: {
-        fontSize: 13,
-        fontWeight: "500",
-        color: "#A8A29E",
-    },
-    signOutButton: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        paddingVertical: 15,
-        borderRadius: 16,
-        backgroundColor: "#FEF2F2",
-        marginTop: 8,
-    },
-    signOutText: {
-        color: "#EF4444",
-        fontSize: 15.5,
-        fontWeight: "700",
-    },
-    deleteAccountButton: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        paddingVertical: 14,
-        marginTop: 4,
-    },
-    deleteAccountText: {
-        color: "#A8A29E",
-        fontSize: 13.5,
-        fontWeight: "600",
-        textDecorationLine: "underline",
-    },
-    notLoggedInHeader: {
-        alignItems: "center",
-        paddingVertical: 32,
-        paddingHorizontal: 20,
-        gap: 10,
-    },
-    notLoggedInAvatar: {
-        width: 92,
-        height: 92,
-        borderRadius: 46,
-        backgroundColor: "#FFF1E8",
-        justifyContent: "center",
-        alignItems: "center",
-        marginBottom: 6,
-    },
-    notLoggedInSubtitle: {
-        fontSize: 14.5,
+    version: {
+        ...type.caption,
         textAlign: "center",
-        marginBottom: 14,
-    },
-    loginButton: {
-        minWidth: 220,
+        marginTop: 4,
     },
 })
