@@ -1,11 +1,10 @@
 import { useState } from "react"
 import { FlatList, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
-import { Colors } from "@/constants/Colors"
+import { fonts, palette, radius } from "@/constants/theme"
 import { DAY_ORDER, DAY_SHORT } from "@/constants/discovery"
 import type { WeeklyHours } from "@/types"
 
-const colors = Colors.light
 const ITEM_H = 48
 
 // Toutes les heures par tranche de 15 min ("00:00" → "23:45")
@@ -87,7 +86,7 @@ export function HoursEditor({ initial, onChange }: Props) {
                                     style={styles.timeBtn}
                                     onPress={() => setPicker({ day, index: i, field: "open" })}
                                 >
-                                    <Ionicons name="time-outline" size={14} color={colors.primary} />
+                                    <Ionicons name="time-outline" size={14} color={palette.muted} />
                                     <Text style={styles.timeText}>{p.open}</Text>
                                 </TouchableOpacity>
                                 <Text style={styles.dash}>–</Text>
@@ -95,7 +94,7 @@ export function HoursEditor({ initial, onChange }: Props) {
                                     style={styles.timeBtn}
                                     onPress={() => setPicker({ day, index: i, field: "close" })}
                                 >
-                                    <Ionicons name="time-outline" size={14} color={colors.primary} />
+                                    <Ionicons name="time-outline" size={14} color={palette.muted} />
                                     <Text style={styles.timeText}>{p.close}</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
@@ -103,13 +102,13 @@ export function HoursEditor({ initial, onChange }: Props) {
                                     style={styles.removeBtn}
                                     hitSlop={8}
                                 >
-                                    <Ionicons name="close-circle" size={20} color="#EF4444" />
+                                    <Ionicons name="close" size={18} color={palette.tomatoDark} />
                                 </TouchableOpacity>
                             </View>
                         ))}
 
                         <TouchableOpacity style={styles.addBtn} onPress={() => addPeriod(day)} activeOpacity={0.7}>
-                            <Ionicons name="add" size={16} color={colors.primary} />
+                            <Ionicons name="add" size={16} color={palette.ink} />
                             <Text style={styles.addText}>
                                 {periods.length ? "Ajouter un créneau" : "Ajouter des horaires"}
                             </Text>
@@ -144,7 +143,7 @@ export function HoursEditor({ initial, onChange }: Props) {
                                     <Text style={[styles.timeOptionText, selected && styles.timeOptionTextActive]}>
                                         {item}
                                     </Text>
-                                    {selected && <Ionicons name="checkmark" size={18} color={colors.primary} />}
+                                    {selected && <Ionicons name="checkmark" size={18} color={palette.ink} />}
                                 </TouchableOpacity>
                             )
                         }}
@@ -157,70 +156,81 @@ export function HoursEditor({ initial, onChange }: Props) {
 
 const styles = StyleSheet.create({
     dayBlock: {
-        marginBottom: 14,
-        paddingBottom: 12,
+        paddingVertical: 10,
         borderBottomWidth: 1,
-        borderBottomColor: "#F2EEE9",
+        borderBottomColor: palette.lineSoft,
+        gap: 8,
     },
     dayHeader: {
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
-        marginBottom: 8,
     },
     dayLabel: {
-        fontSize: 14.5,
-        fontWeight: "800",
-        color: colors.text,
+        fontFamily: fonts.semibold,
+        fontSize: 15,
+        color: palette.ink,
+        minWidth: 44,
     },
     closed: {
-        fontSize: 13,
-        color: "#A8A29E",
-        fontStyle: "italic",
+        fontFamily: fonts.medium,
+        fontSize: 14,
+        color: palette.muted,
     },
     periodRow: {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        marginBottom: 8,
     },
     timeBtn: {
         flexDirection: "row",
         alignItems: "center",
         gap: 5,
-        backgroundColor: "#FFF1E8",
-        paddingHorizontal: 14,
-        paddingVertical: 9,
-        borderRadius: 12,
+        backgroundColor: palette.paper,
+        borderWidth: 1,
+        borderColor: palette.line,
+        paddingHorizontal: 12,
+        height: 40,
+        borderRadius: 10,
     },
     timeText: {
-        fontSize: 15,
-        fontWeight: "700",
-        color: "#9A3412",
+        fontFamily: fonts.semibold,
+        fontSize: 14,
+        color: palette.ink,
+        fontVariant: ["tabular-nums"],
     },
     dash: {
+        fontFamily: fonts.semibold,
         fontSize: 15,
-        color: colors.textSecondary,
-        fontWeight: "700",
+        color: palette.muted,
     },
     removeBtn: {
         marginLeft: "auto",
+        width: 36,
+        height: 36,
+        alignItems: "center",
+        justifyContent: "center",
     },
     addBtn: {
         flexDirection: "row",
         alignItems: "center",
         gap: 5,
         alignSelf: "flex-start",
-        paddingVertical: 4,
+        height: 36,
+        paddingHorizontal: 10,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderStyle: "dashed",
+        borderColor: "#B7B1A5",
     },
     addText: {
-        fontSize: 13.5,
-        fontWeight: "700",
-        color: colors.primary,
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.ink,
     },
     backdrop: {
         ...StyleSheet.absoluteFillObject,
-        backgroundColor: "rgba(0,0,0,0.4)",
+        backgroundColor: palette.inkOverlay,
     },
     pickerSheet: {
         position: "absolute",
@@ -228,15 +238,15 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         height: "55%",
-        backgroundColor: "#FFFFFF",
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        paddingTop: 16,
+        backgroundColor: palette.white,
+        borderTopLeftRadius: radius.sheet,
+        borderTopRightRadius: radius.sheet,
+        paddingTop: 18,
     },
     pickerTitle: {
-        fontSize: 17,
-        fontWeight: "800",
-        color: colors.text,
+        fontFamily: fonts.display,
+        fontSize: 20,
+        color: palette.ink,
         textAlign: "center",
         marginBottom: 8,
     },
@@ -248,15 +258,14 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     timeOptionActive: {
-        backgroundColor: "#FFF1E8",
+        backgroundColor: palette.mustard,
     },
     timeOptionText: {
+        fontFamily: fonts.medium,
         fontSize: 16,
-        color: colors.text,
-        fontWeight: "600",
+        color: palette.ink,
     },
     timeOptionTextActive: {
-        color: colors.primary,
-        fontWeight: "800",
+        fontFamily: fonts.bold,
     },
 })

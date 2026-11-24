@@ -1,4 +1,4 @@
-import { Image, StyleSheet, View, type ViewStyle } from "react-native"
+import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import Svg, { Circle, Path } from "react-native-svg"
 import type { Restaurant } from "@/types"
 
@@ -133,7 +133,7 @@ function renderPaths(category: string, p: any, color: string) {
 
 interface VisualProps {
     restaurant: Pick<Restaurant, "image" | "categories">
-    style?: ViewStyle | ViewStyle[]
+    style?: StyleProp<ViewStyle>
     iconSize?: number
     /** Atténue le visuel (resto fermé, par ex.) */
     dimmed?: boolean
