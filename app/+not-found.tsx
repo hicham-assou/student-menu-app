@@ -14,7 +14,7 @@ export default function NotFoundScreen() {
             <View style={styles.plateWrap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <View style={[styles.plate, shadow.float]}>
                     <View style={styles.plateRim}>
-                        <CategoryIcon category="other" size={64} color="#B7B1A5" strokeWidth={1.4} />
+                        <CategoryIcon category="other" size={64} color="#B7B1A5" />
                     </View>
                 </View>
                 <View style={styles.sticker}>

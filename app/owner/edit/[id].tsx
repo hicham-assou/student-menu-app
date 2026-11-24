@@ -503,7 +503,7 @@ export default function EditRestaurantScreen() {
                                         style={x.cat ? styles.chipInk : styles.chipMustard}
                                     >
                                         {x.cat ? (
-                                            <CategoryIcon category={x.id} size={14} color={palette.white} strokeWidth={2} />
+                                            <CategoryIcon category={x.id} size={16} color={palette.white} />
                                         ) : null}
                                         <Text style={[styles.chipText, { color: x.cat ? palette.white : palette.ink }]}>
                                             {x.label}

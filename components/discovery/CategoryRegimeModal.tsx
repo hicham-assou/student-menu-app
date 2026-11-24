@@ -93,7 +93,7 @@ export function CategoryRegimeModal({
                                     {active ? (
                                         <Ionicons name="checkmark" size={15} color={palette.white} />
                                     ) : (
-                                        <CategoryIcon category={c.id} size={16} color={palette.ink} strokeWidth={2} />
+                                        <CategoryIcon category={c.id} size={20} color={palette.ink} />
                                     )}
                                     <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
                                 </TouchableOpacity>

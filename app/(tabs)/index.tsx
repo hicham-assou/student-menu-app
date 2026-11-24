@@ -19,7 +19,7 @@ import { RestaurantCard } from "@/components/restaurant/RestaurantCard"
 import { RestaurantCardSkeleton } from "@/components/restaurant/RestaurantCardSkeleton"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 import { CategoryRegimeModal } from "@/components/discovery/CategoryRegimeModal"
-import { CategoryIcon, getCategoryTint } from "@/components/ui/CategoryArt"
+import { CategoryIcon } from "@/components/ui/CategoryArt"
 import { Chip, InitialsAvatar, RoundButton } from "@/components/ui/kit"
 import { CATEGORIES } from "@/constants/discovery"
 import { fonts, palette, radius, TAB_BAR_SPACE, type } from "@/constants/theme"
@@ -160,6 +160,7 @@ export default function HomeScreen() {
                         {user ? (
                             <InitialsAvatar
                                 name={profile?.full_name || user.email}
+                                uri={profile?.avatar_url}
                                 size={44}
                                 bg={palette.ink}
                                 fg={palette.mustard}
@@ -366,7 +367,6 @@ function CategoryTile({
     active: boolean
     onPress: () => void
 }) {
-    const tint = getCategoryTint(id)
     return (
         <TouchableOpacity
             onPress={onPress}
@@ -377,7 +377,7 @@ function CategoryTile({
             accessibilityLabel={label}
         >
             <View style={[styles.catIcon, active ? styles.catIconActive : styles.catIconIdle]}>
-                <CategoryIcon category={id ?? "other"} size={26} color={active ? palette.ink : id ? tint.fg : palette.ink} />
+                <CategoryIcon category={id ?? "other"} size={36} color={palette.ink} />
             </View>
             <Text style={styles.catLabel} numberOfLines={1}>
                 {label}

@@ -22,7 +22,7 @@ import { RestaurantPreviewCard } from "@/components/map/RestaurantPreviewCard"
 import { MapFilters, type MapFilterState } from "@/components/map/MapFilters"
 import { LocationPermissionBanner } from "@/components/map/LocationPermissionBanner"
 import { PriceLegend } from "@/components/map/PriceLegend"
-import { cleanMapStyle } from "@/constants/mapStyle"
+import { etiquetteMapStyle } from "@/constants/mapStyle"
 import type { Restaurant } from "@/types"
 
 const { width, height } = Dimensions.get("window")
@@ -221,7 +221,7 @@ export default function MapScreen() {
                 showsPointsOfInterest={false}
                 showsBuildings={false}
                 userInterfaceStyle="light"
-                customMapStyle={cleanMapStyle}
+                customMapStyle={etiquetteMapStyle}
                 onPress={() => setSelectedId(null)}
             >
                 {filters.radiusEnabled && userLocation && (

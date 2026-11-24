@@ -1,8 +1,9 @@
 // Petits composants partagés du design « Étiquette ».
 
-import type { ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import {
     ActivityIndicator,
+    Image,
     Pressable,
     StyleSheet,
     Text,
@@ -438,14 +439,19 @@ export function Segmented<T extends string>({
 }
 
 /** Avatar à initiales. */
-export function InitialsAvatar({ name, size = 40, bg = palette.sand, fg = palette.ink, rotate = 0, radiusRatio = 0.5 }: {
+/** Photo de profil si `uri` est fourni (et se charge), sinon les initiales. */
+export function InitialsAvatar({ name, uri, size = 40, bg = palette.sand, fg = palette.ink, rotate = 0, radiusRatio = 0.5 }: {
     name?: string | null
+    uri?: string | null
     size?: number
     bg?: string
     fg?: string
     rotate?: number
     radiusRatio?: number
 }) {
+    const [failed, setFailed] = useState(false)
+    useEffect(() => setFailed(false), [uri])
+    const showPhoto = !!uri && !failed
     return (
         <View
             style={{
@@ -455,10 +461,21 @@ export function InitialsAvatar({ name, size = 40, bg = palette.sand, fg = palett
                 backgroundColor: bg,
                 alignItems: "center",
                 justifyContent: "center",
+                overflow: "hidden",
                 transform: rotate ? [{ rotate: `${rotate}deg` }] : undefined,
             }}
         >
-            <Text style={{ fontFamily: fonts.display, fontSize: size * 0.36, color: fg }}>{initials(name)}</Text>
+            {showPhoto ? (
+                <Image
+                    source={{ uri: uri! }}
+                    style={{ width: size, height: size }}
+                    resizeMode="cover"
+                    onError={() => setFailed(true)}
+                    accessibilityIgnoresInvertColors
+                />
+            ) : (
+                <Text style={{ fontFamily: fonts.display, fontSize: size * 0.36, color: fg }}>{initials(name)}</Text>
+            )}
         </View>
     )
 }

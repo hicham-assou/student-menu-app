@@ -1,10 +1,12 @@
 import {
     ActivityIndicator,
+    Animated,
     Image,
     Keyboard,
     KeyboardAvoidingView,
     Linking,
     Platform,
+    Pressable,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -15,7 +17,8 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import MapView from "react-native-maps"
 import { useAuth } from "@/contexts/AuthContext"
 import { useRestaurantStore } from "@/stores/restaurants"
 import { isFavorite as checkFavorite, toggleFavorite } from "@/lib/favorites"
@@ -29,12 +32,17 @@ import { SubscriptionCard } from "@/components/restaurant/SubscriptionCard"
 import { AuthModal } from "@/components/ui/AutoModal"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 import { RestaurantVisual } from "@/components/ui/CategoryArt"
-import { formatEuro, OpenStatus, RoundButton, Tag } from "@/components/ui/kit"
+import { LineIcon } from "@/components/ui/LineIcon"
+import { etiquetteMapStyle } from "@/constants/mapStyle"
+import { formatEuro, OpenStatus, Tag } from "@/components/ui/kit"
 import type { Restaurant, Review } from "@/types"
 import { getCategory, getTag, DAY_LABELS, DAY_ORDER } from "@/constants/discovery"
 import { hasAnyHours, formatPeriods } from "@/lib/hours"
 import { priceToNumber } from "@/lib/price"
 import { fonts, palette, radius, shadow, type } from "@/constants/theme"
+
+// Hauteur de la photo en haut de la fiche
+const HERO_HEIGHT = 300
 
 export default function RestaurantDetailScreen() {
     const { id } = useLocalSearchParams<{ id: string }>()
@@ -55,6 +63,9 @@ export default function RestaurantDetailScreen() {
 
     const mainScrollRef = useRef<ScrollView>(null)
     const reviewsY = useRef(0)
+    // Défilement (pour remplir l'en-tête) et petit « pop » du cœur
+    const scrollY = useRef(new Animated.Value(0)).current
+    const heartScale = useRef(new Animated.Value(1)).current
 
     const loadRestaurant = useCallback(async () => {
         if (!id) return
@@ -149,6 +160,10 @@ export default function RestaurantDetailScreen() {
         try {
             const newFavState = await toggleFavorite(id)
             setIsFav(newFavState)
+            if (newFavState) {
+                heartScale.setValue(0.6)
+                Animated.spring(heartScale, { toValue: 1, friction: 3, tension: 180, useNativeDriver: true }).start()
+            }
             await trackEvent(id, newFavState ? "favorite" : "unfavorite")
         } catch (error) {
             CustomAlertManager.alert("Erreur", "Impossible de modifier le favori", "error")
@@ -237,6 +252,18 @@ export default function RestaurantDetailScreen() {
     const categories = (restaurant.categories || []).map(getCategory).filter(Boolean)
     const tags = (restaurant.tags || []).map(getTag).filter(Boolean)
     const today = new Date().getDay()
+    const hasCoords =
+        Number.isFinite(restaurant.latitude) &&
+        Number.isFinite(restaurant.longitude) &&
+        !(restaurant.latitude === 0 && restaurant.longitude === 0)
+
+    // La barre d'en-tête se remplit juste avant que la photo ne disparaisse
+    const headerBarHeight = insets.top + 58
+    const headerOpacity = scrollY.interpolate({
+        inputRange: [HERO_HEIGHT - headerBarHeight - 70, HERO_HEIGHT - headerBarHeight - 10],
+        outputRange: [0, 1],
+        extrapolate: "clamp",
+    })
 
     return (
         <View style={styles.container}>
@@ -245,8 +272,10 @@ export default function RestaurantDetailScreen() {
                 behavior={Platform.OS === "ios" ? "padding" : "height"}
                 keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
             >
-                <ScrollView
+                <Animated.ScrollView
                     ref={mainScrollRef}
+                    onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+                    scrollEventThrottle={16}
                     showsVerticalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled"
                     contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
@@ -377,15 +406,57 @@ export default function RestaurantDetailScreen() {
                         <View style={styles.section}>
                             <Text style={type.section}>À propos</Text>
                             {restaurant.description ? <Text style={styles.descText}>{restaurant.description}</Text> : null}
-                            <View style={styles.addressCard}>
-                                <Ionicons name="location-outline" size={20} color={palette.ink} />
-                                <View style={{ flex: 1 }}>
-                                    <Text style={type.bodyMedium}>{restaurant.address}</Text>
-                                    <Text style={type.meta}>{restaurant.city}</Text>
+                            <View style={styles.placeCard}>
+                                {hasCoords ? (
+                                    <Pressable
+                                        onPress={handleDirections}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Ouvrir l'itinéraire"
+                                        style={styles.miniMap}
+                                    >
+                                        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                                            <MapView
+                                                style={StyleSheet.absoluteFill}
+                                                initialRegion={{
+                                                    latitude: restaurant.latitude,
+                                                    longitude: restaurant.longitude,
+                                                    latitudeDelta: 0.006,
+                                                    longitudeDelta: 0.006,
+                                                }}
+                                                liteMode
+                                                cacheEnabled={Platform.OS === "ios"}
+                                                scrollEnabled={false}
+                                                zoomEnabled={false}
+                                                rotateEnabled={false}
+                                                pitchEnabled={false}
+                                                toolbarEnabled={false}
+                                                showsPointsOfInterest={false}
+                                                showsBuildings={false}
+                                                showsCompass={false}
+                                                userInterfaceStyle="light"
+                                                customMapStyle={etiquetteMapStyle}
+                                            />
+                                        </View>
+                                        {/* Épingle posée au centre (la carte est centrée sur le resto) */}
+                                        <View pointerEvents="none" style={styles.miniPinWrap}>
+                                            <View style={styles.miniPinHalo} />
+                                            <View style={styles.miniPin}>
+                                                <View style={styles.miniPinDot} />
+                                            </View>
+                                        </View>
+                                    </Pressable>
+                                ) : null}
+                                <View style={styles.addressRow}>
+                                    <Ionicons name="location-outline" size={20} color={palette.ink} />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={type.bodyMedium}>{restaurant.address}</Text>
+                                        <Text style={type.meta}>{restaurant.city}</Text>
+                                    </View>
+                                    <TouchableOpacity onPress={handleDirections} style={styles.smallBtn} accessibilityRole="button">
+                                        <LineIcon name="navigation" size={15} color={palette.ink} />
+                                        <Text style={styles.smallBtnText}>Y aller</Text>
+                                    </TouchableOpacity>
                                 </View>
-                                <TouchableOpacity onPress={handleDirections} style={styles.smallBtn} accessibilityRole="button">
-                                    <Text style={styles.smallBtnText}>Y aller</Text>
-                                </TouchableOpacity>
                             </View>
                         </View>
 
@@ -450,33 +521,38 @@ export default function RestaurantDetailScreen() {
                             </Text>
                         </TouchableOpacity>
                     </View>
-                </ScrollView>
+                </Animated.ScrollView>
             </KeyboardAvoidingView>
 
-            {/* Boutons flottants sur le visuel */}
-            <View style={[styles.floatingBar, { top: insets.top + 8 }]} pointerEvents="box-none">
-                <RoundButton
-                    icon="chevron-back"
-                    label="Retour"
-                    onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-                    style={[styles.noBorder, shadow.soft]}
-                />
-                <View style={styles.floatingRight}>
+            {/* En-tête : boutons sur la photo, puis barre pleine quand on a défilé */}
+            <View style={[styles.header, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+                <Animated.View pointerEvents="none" style={[styles.headerBg, { opacity: headerOpacity }]} />
+                <HeaderButton label="Retour" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
+                    <LineIcon name="arrow-left" size={21} color={palette.ink} />
+                </HeaderButton>
+                <Animated.Text numberOfLines={1} style={[styles.headerTitle, { opacity: headerOpacity }]}>
+                    {restaurant.name}
+                </Animated.Text>
+                <View style={styles.headerRight}>
                     {isOwner && (
-                        <RoundButton
-                            icon="create-outline"
-                            label="Modifier la fiche"
-                            onPress={() => router.push(`/owner/edit/${id}`)}
-                            style={[styles.noBorder, shadow.soft]}
-                        />
+                        <HeaderButton label="Modifier la fiche" onPress={() => router.push(`/owner/edit/${id}`)}>
+                            <LineIcon name="pencil" size={18} color={palette.ink} />
+                        </HeaderButton>
                     )}
-                    <RoundButton
-                        icon={isFav ? "heart" : "heart-outline"}
+                    <HeaderButton
                         label={isFav ? "Retirer des favoris" : "Ajouter aux favoris"}
-                        iconColor={isFav ? palette.tomato : palette.ink}
+                        selected={isFav}
                         onPress={handleToggleFavorite}
-                        style={[styles.noBorder, shadow.soft]}
-                    />
+                    >
+                        <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+                            <LineIcon
+                                name="heart"
+                                size={20}
+                                color={isFav ? palette.tomato : palette.ink}
+                                fill={isFav ? palette.tomato : "none"}
+                            />
+                        </Animated.View>
+                    </HeaderButton>
                 </View>
             </View>
 
@@ -510,6 +586,32 @@ function ActionButton({
             <Ionicons name={icon} size={17} color={primary ? palette.white : palette.ink} />
             <Text style={[styles.actionText, { color: primary ? palette.white : palette.ink }]}>{label}</Text>
         </TouchableOpacity>
+    )
+}
+
+/** Bouton rond de l'en-tête : blanc légèrement translucide, icône au trait fin. */
+function HeaderButton({
+    label,
+    onPress,
+    selected,
+    children,
+}: {
+    label: string
+    onPress: () => void
+    selected?: boolean
+    children: ReactNode
+}) {
+    return (
+        <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={selected === undefined ? undefined : { selected }}
+            hitSlop={6}
+            style={({ pressed }) => [styles.headerBtn, pressed && styles.headerBtnPressed]}
+        >
+            {children}
+        </Pressable>
     )
 }
 
@@ -548,21 +650,50 @@ const styles = StyleSheet.create({
         fontSize: 15,
     },
     hero: {
-        height: 300,
+        height: HERO_HEIGHT,
     },
-    floatingBar: {
+    header: {
         position: "absolute",
-        left: 16,
-        right: 16,
+        top: 0,
+        left: 0,
+        right: 0,
         flexDirection: "row",
-        justifyContent: "space-between",
+        alignItems: "center",
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingBottom: 8,
     },
-    floatingRight: {
+    headerBg: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: palette.paper,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: palette.line,
+    },
+    headerTitle: {
+        flex: 1,
+        textAlign: "center",
+        fontFamily: fonts.displayBold,
+        fontSize: 17,
+        color: palette.ink,
+    },
+    headerRight: {
         flexDirection: "row",
         gap: 8,
     },
-    noBorder: {
-        borderWidth: 0,
+    headerBtn: {
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: palette.white,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: "rgba(23,21,15,0.08)",
+        ...shadow.soft,
+    },
+    headerBtnPressed: {
+        transform: [{ scale: 0.92 }],
+        backgroundColor: palette.white,
     },
     sheet: {
         marginTop: -28,
@@ -767,13 +898,53 @@ const styles = StyleSheet.create({
         lineHeight: 23,
         color: palette.body,
     },
-    addressCard: {
+    placeCard: {
+        borderRadius: radius.xl,
+        backgroundColor: palette.white,
+        overflow: "hidden",
+    },
+    miniMap: {
+        height: 140,
+        backgroundColor: "#ECE8DF",
+    },
+    miniPinWrap: {
+        position: "absolute",
+        top: "50%",
+        left: "50%",
+        width: 48,
+        height: 48,
+        marginTop: -24,
+        marginLeft: -24,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    miniPinHalo: {
+        ...StyleSheet.absoluteFillObject,
+        borderRadius: 24,
+        backgroundColor: "rgba(214,58,36,0.18)",
+    },
+    miniPin: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        borderWidth: 3,
+        borderColor: palette.white,
+        backgroundColor: palette.tomato,
+        alignItems: "center",
+        justifyContent: "center",
+        ...shadow.soft,
+    },
+    miniPinDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: palette.white,
+    },
+    addressRow: {
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
         padding: 14,
-        borderRadius: radius.xl,
-        backgroundColor: palette.white,
     },
     smallBtn: {
         height: 40,
@@ -781,7 +952,9 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         borderWidth: 1,
         borderColor: palette.line,
-        justifyContent: "center",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
     },
     smallBtnText: {
         fontFamily: fonts.semibold,
