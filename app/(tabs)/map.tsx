@@ -1,6 +1,7 @@
 import {
     ActivityIndicator,
     Dimensions,
+    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -18,6 +19,8 @@ import { useRestaurantStore } from "@/stores/restaurants"
 import { useUserLocation } from "@/hooks/useUserLocation"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 import { RestaurantMarker, type PriceTier } from "@/components/map/RestaurantMarker"
+import { markerSpec, type MarkerSpec } from "@/components/map/markerArt"
+import { useMarkerImages } from "@/components/map/useMarkerImages"
 import { RestaurantPreviewCard } from "@/components/map/RestaurantPreviewCard"
 import { MapFilters, type MapFilterState } from "@/components/map/MapFilters"
 import { LocationPermissionBanner } from "@/components/map/LocationPermissionBanner"
@@ -100,6 +103,14 @@ export default function MapScreen() {
             return { ...r, _minPrice: minPrice, _tier: computeTier(minPrice) }
         })
     }, [restaurants])
+
+    // Dessins d'épingles à préparer (état normal et sélectionné de chaque resto),
+    // pour que filtrer ou sélectionner soit instantané.
+    const markerSpecs = useMemo<MarkerSpec[]>(
+        () => enrichedRestaurants.flatMap((r) => [markerSpec(r._minPrice, r._tier, false), markerSpec(r._minPrice, r._tier, true)]),
+        [enrichedRestaurants],
+    )
+    const { getImage, factory: markerFactory } = useMarkerImages(markerSpecs, Platform.OS === "android")
 
     // Filtrage
     const filteredRestaurants = useMemo(() => {
@@ -211,6 +222,8 @@ export default function MapScreen() {
 
     return (
         <View style={styles.container}>
+            {/* Épingles en cours de conversion en images (cachées sous la carte) */}
+            {markerFactory}
             <MapView
                 ref={mapRef}
                 style={StyleSheet.absoluteFillObject}
@@ -237,16 +250,23 @@ export default function MapScreen() {
                     />
                 )}
 
-                {filteredRestaurants.map((r) => (
-                    <RestaurantMarker
-                        key={r.id}
-                        restaurant={r}
-                        selected={r.id === selectedId}
-                        minPrice={r._minPrice}
-                        tier={r._tier}
-                        onPress={handleMarkerPress}
-                    />
-                ))}
+                {filteredRestaurants.map((r) => {
+                    const selected = r.id === selectedId
+                    const spec = markerSpec(r._minPrice, r._tier, selected)
+                    let imageUri = getImage(spec.key)
+                    // Image « sélectionnée » pas encore prête : on garde l'image normale
+                    if (imageUri === undefined && selected) imageUri = getImage(markerSpec(r._minPrice, r._tier, false).key)
+                    return (
+                        <RestaurantMarker
+                            key={r.id}
+                            restaurant={r}
+                            selected={selected}
+                            spec={spec}
+                            imageUri={imageUri}
+                            onPress={handleMarkerPress}
+                        />
+                    )
+                })}
             </MapView>
 
             {/* Top safe area : filtres + banner */}
