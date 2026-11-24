@@ -1,18 +1,13 @@
 import { useEffect, useRef } from "react"
-import {
-    Animated,
-    Image,
-    Pressable,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
-} from "react-native"
-import { LinearGradient } from "expo-linear-gradient"
+import { Animated, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import type { Restaurant } from "@/types"
 import { calculateDistance, formatDistance, openDirections } from "@/lib/utils"
-import { formatPrice } from "@/lib/price"
+import { minMenuPrice } from "@/lib/price"
+import { getCategory } from "@/constants/discovery"
+import { fonts, palette, radius, shadow, type } from "@/constants/theme"
+import { RestaurantVisual } from "@/components/ui/CategoryArt"
+import { OpenStatus, PriceTag } from "@/components/ui/kit"
 
 interface RestaurantPreviewCardProps {
     restaurant: Restaurant
@@ -21,142 +16,67 @@ interface RestaurantPreviewCardProps {
     onViewDetails: (id: string) => void
 }
 
-export function RestaurantPreviewCard({
-    restaurant,
-    userLocation,
-    onClose,
-    onViewDetails,
-}: RestaurantPreviewCardProps) {
+export function RestaurantPreviewCard({ restaurant, userLocation, onClose, onViewDetails }: RestaurantPreviewCardProps) {
     const translateY = useRef(new Animated.Value(60)).current
     const opacity = useRef(new Animated.Value(0)).current
 
     useEffect(() => {
+        translateY.setValue(60)
+        opacity.setValue(0)
         Animated.parallel([
-            Animated.spring(translateY, {
-                toValue: 0,
-                useNativeDriver: true,
-                friction: 9,
-                tension: 60,
-            }),
-            Animated.timing(opacity, {
-                toValue: 1,
-                duration: 180,
-                useNativeDriver: true,
-            }),
+            Animated.spring(translateY, { toValue: 0, useNativeDriver: true, friction: 9, tension: 60 }),
+            Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
         ]).start()
     }, [restaurant.id, translateY, opacity])
 
     const distance = userLocation
         ? formatDistance(
-              calculateDistance(
-                  userLocation.latitude,
-                  userLocation.longitude,
-                  restaurant.latitude,
-                  restaurant.longitude,
-              ),
-          )
+              calculateDistance(userLocation.latitude, userLocation.longitude, restaurant.latitude, restaurant.longitude),
+          ).replace(/(\d)(m|km)$/, "$1 $2")
         : null
-
-    const previewMenu = restaurant.student_menu?.slice(0, 2) ?? []
+    const category = getCategory(restaurant.categories?.[0])
+    const minPrice = minMenuPrice(restaurant.student_menu)
+    const menuCount = restaurant.student_menu?.length ?? 0
+    const meta = [category?.label, distance, menuCount > 0 ? `${menuCount} menu${menuCount > 1 ? "s" : ""}` : null]
+        .filter(Boolean)
+        .join(" · ")
 
     return (
-        <Animated.View
-            style={[styles.card, { opacity, transform: [{ translateY }] }]}
-            pointerEvents="box-none"
-        >
-            {/* Image header avec gradient et close */}
-            <View style={styles.imageWrapper}>
-                {restaurant.image ? (
-                    <Image
-                        source={{ uri: restaurant.image }}
-                        style={styles.image}
-                        resizeMode="cover"
-                    />
-                ) : (
-                    <View style={styles.imagePlaceholder}>
-                        <Ionicons name="restaurant" size={40} color="#FF6B35" />
-                    </View>
-                )}
-                <LinearGradient
-                    colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.55)"]}
-                    style={StyleSheet.absoluteFillObject}
-                />
-
-                <Pressable
-                    onPress={onClose}
-                    style={styles.closeBtn}
-                    hitSlop={10}
-                    accessibilityLabel="Fermer"
-                >
-                    <Ionicons name="close" size={20} color="#1a1a1a" />
-                </Pressable>
-
-                <View style={styles.imageOverlay}>
-                    <Text style={styles.title} numberOfLines={1}>
-                        {restaurant.name}
-                    </Text>
-                    <View style={styles.subRow}>
-                        <Ionicons name="location-outline" size={13} color="#FFF" />
-                        <Text style={styles.subtitle} numberOfLines={1}>
-                            {restaurant.city}
+        <Animated.View style={[styles.card, shadow.float, { opacity, transform: [{ translateY }] }]}>
+            <View style={styles.row}>
+                <RestaurantVisual restaurant={restaurant} style={styles.thumb} iconSize={40} />
+                <View style={styles.info}>
+                    <View style={styles.titleRow}>
+                        <Text style={styles.title} numberOfLines={2}>
+                            {restaurant.name}
                         </Text>
-                        {distance && (
-                            <>
-                                <View style={styles.dot} />
-                                <Text style={styles.subtitle}>{distance}</Text>
-                            </>
-                        )}
+                        <PriceTag price={minPrice} size="sm" prefix="" rotate={-3} />
                     </View>
+                    {meta ? <Text style={type.meta} numberOfLines={1}>{meta}</Text> : null}
+                    <OpenStatus hours={restaurant.hours} />
                 </View>
+                <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={10} accessibilityLabel="Fermer">
+                    <Ionicons name="close" size={18} color={palette.muted} />
+                </Pressable>
             </View>
 
-            {/* Menu preview */}
-            {previewMenu.length > 0 && (
-                <View style={styles.menuSection}>
-                    {previewMenu.map((item, i) => (
-                        <View key={`${item.title}-${i}`} style={styles.menuItem}>
-                            <View style={styles.menuItemLeft}>
-                                <View style={styles.menuBullet} />
-                                <Text style={styles.menuTitle} numberOfLines={1}>
-                                    {item.title}
-                                </Text>
-                            </View>
-                            <Text style={styles.menuPrice}>{formatPrice(item.price)}</Text>
-                        </View>
-                    ))}
-                    {restaurant.student_menu.length > previewMenu.length && (
-                        <Text style={styles.menuMore}>
-                            +{restaurant.student_menu.length - previewMenu.length} autre
-                            {restaurant.student_menu.length - previewMenu.length > 1 ? "s" : ""}
-                        </Text>
-                    )}
-                </View>
-            )}
-
-            {/* Actions */}
             <View style={styles.actions}>
                 <TouchableOpacity
-                    style={[styles.actionBtn, styles.actionSecondary]}
-                    onPress={() =>
-                        openDirections(
-                            restaurant.latitude,
-                            restaurant.longitude,
-                            restaurant.address,
-                        )
-                    }
-                    activeOpacity={0.85}
-                >
-                    <Ionicons name="navigate" size={16} color="#FF6B35" />
-                    <Text style={styles.actionSecondaryText}>Itinéraire</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    style={[styles.actionBtn, styles.actionPrimary]}
+                    style={styles.primary}
                     onPress={() => onViewDetails(restaurant.id)}
                     activeOpacity={0.85}
+                    accessibilityRole="button"
                 >
-                    <Text style={styles.actionPrimaryText}>Voir le menu</Text>
-                    <Ionicons name="arrow-forward" size={16} color="#FFF" />
+                    <Text style={styles.primaryText}>Voir la fiche</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={styles.secondary}
+                    onPress={() => openDirections(restaurant.latitude, restaurant.longitude, restaurant.address)}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Itinéraire"
+                >
+                    <Ionicons name="navigate" size={18} color={palette.ink} />
                 </TouchableOpacity>
             </View>
         </Animated.View>
@@ -169,148 +89,73 @@ const styles = StyleSheet.create({
         bottom: 100,
         left: 16,
         right: 16,
-        backgroundColor: "#FFF",
-        borderRadius: 22,
-        overflow: "hidden",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 12 },
-        shadowOpacity: 0.18,
-        shadowRadius: 24,
-        elevation: 12,
+        backgroundColor: palette.white,
+        borderRadius: radius.card,
+        padding: 12,
+        gap: 12,
     },
-    imageWrapper: {
-        height: 130,
-        position: "relative",
+    row: {
+        flexDirection: "row",
+        gap: 12,
     },
-    image: {
-        width: "100%",
-        height: "100%",
+    thumb: {
+        width: 84,
+        height: 84,
+        borderRadius: radius.lg,
     },
-    imagePlaceholder: {
-        width: "100%",
-        height: "100%",
-        backgroundColor: "#FFF5F0",
-        justifyContent: "center",
-        alignItems: "center",
+    info: {
+        flex: 1,
+        minWidth: 0,
+        gap: 4,
+        paddingTop: 2,
+    },
+    titleRow: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 8,
+        paddingRight: 22,
+    },
+    title: {
+        flex: 1,
+        fontFamily: fonts.displayBold,
+        fontSize: 18,
+        lineHeight: 21,
+        color: palette.ink,
     },
     closeBtn: {
         position: "absolute",
-        top: 10,
-        right: 10,
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        backgroundColor: "rgba(255,255,255,0.95)",
+        top: -2,
+        right: -2,
+        width: 28,
+        height: 28,
+        alignItems: "center",
         justifyContent: "center",
-        alignItems: "center",
-    },
-    imageOverlay: {
-        position: "absolute",
-        left: 16,
-        right: 16,
-        bottom: 12,
-        gap: 5,
-    },
-    title: {
-        color: "#FFF",
-        fontSize: 19,
-        fontWeight: "800",
-        letterSpacing: -0.3,
-    },
-    subRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-    },
-    subtitle: {
-        color: "rgba(255,255,255,0.95)",
-        fontSize: 12.5,
-        fontWeight: "500",
-    },
-    dot: {
-        width: 3,
-        height: 3,
-        borderRadius: 1.5,
-        backgroundColor: "rgba(255,255,255,0.7)",
-        marginHorizontal: 3,
-    },
-    menuSection: {
-        paddingHorizontal: 16,
-        paddingTop: 12,
-        paddingBottom: 6,
-        gap: 6,
-    },
-    menuItem: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-    },
-    menuItemLeft: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        flex: 1,
-        marginRight: 8,
-    },
-    menuBullet: {
-        width: 5,
-        height: 5,
-        borderRadius: 2.5,
-        backgroundColor: "#FF6B35",
-    },
-    menuTitle: {
-        fontSize: 13.5,
-        color: "#1a1a1a",
-        fontWeight: "500",
-        flex: 1,
-    },
-    menuPrice: {
-        fontSize: 13.5,
-        color: "#FF6B35",
-        fontWeight: "700",
-    },
-    menuMore: {
-        fontSize: 11.5,
-        color: "#94A3B8",
-        fontWeight: "600",
-        marginTop: 2,
     },
     actions: {
         flexDirection: "row",
-        gap: 10,
-        padding: 14,
-        paddingTop: 10,
+        gap: 8,
     },
-    actionBtn: {
+    primary: {
         flex: 1,
-        flexDirection: "row",
+        height: 46,
+        borderRadius: radius.md,
+        backgroundColor: palette.ink,
         alignItems: "center",
         justifyContent: "center",
-        gap: 7,
-        paddingVertical: 12,
-        borderRadius: 14,
     },
-    actionSecondary: {
-        backgroundColor: "#FFF5F0",
-        borderWidth: 1,
-        borderColor: "#FFE4D6",
+    primaryText: {
+        fontFamily: fonts.semibold,
+        fontSize: 15,
+        color: palette.white,
     },
-    actionSecondaryText: {
-        color: "#FF6B35",
-        fontSize: 13.5,
-        fontWeight: "700",
-    },
-    actionPrimary: {
-        backgroundColor: "#FF6B35",
-        shadowColor: "#FF6B35",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-        elevation: 4,
-    },
-    actionPrimaryText: {
-        color: "#FFF",
-        fontSize: 13.5,
-        fontWeight: "700",
+    secondary: {
+        width: 46,
+        height: 46,
+        borderRadius: radius.md,
+        borderWidth: 1.5,
+        borderColor: palette.ink,
+        alignItems: "center",
+        justifyContent: "center",
     },
 })

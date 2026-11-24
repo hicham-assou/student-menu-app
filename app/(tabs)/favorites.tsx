@@ -1,23 +1,29 @@
-import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
-import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'expo-router'
-import { Colors } from '@/constants/Colors'
-import { useAuth } from '@/contexts/AuthContext'
-import { getFavoriteRestaurants, toggleFavorite as toggleFav } from '@/lib/favorites'
-import { RestaurantCard } from '@/components/restaurant/RestaurantCard'
-import { RestaurantCardSkeleton } from '@/components/restaurant/RestaurantCardSkeleton'
-import { Button } from '@/components/ui/Button'
-import type { Restaurant } from '@/types'
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { SafeAreaView } from "react-native-safe-area-context"
+import { Ionicons } from "@expo/vector-icons"
+import { useCallback, useMemo, useState } from "react"
+import { useFocusEffect, useRouter } from "expo-router"
+import { useAuth } from "@/contexts/AuthContext"
+import { getFavoriteRestaurants, toggleFavorite as toggleFav } from "@/lib/favorites"
+import { isOpenNow } from "@/lib/hours"
+import { minMenuPrice } from "@/lib/price"
+import { getCategory } from "@/constants/discovery"
+import { Button } from "@/components/ui/Button"
+import { RestaurantVisual } from "@/components/ui/CategoryArt"
+import { formatEuro, OpenStatus, Segmented } from "@/components/ui/kit"
+import { Skeleton } from "@/components/ui/Skeleton"
+import { fonts, palette, radius, TAB_BAR_SPACE, type } from "@/constants/theme"
+import type { Restaurant } from "@/types"
+
+type Filter = "all" | "open"
 
 export default function FavoritesScreen() {
-    const colors = Colors.light
     const router = useRouter()
     const { user } = useAuth()
 
     const [favorites, setFavorites] = useState<Restaurant[]>([])
     const [loading, setLoading] = useState(true)
+    const [filter, setFilter] = useState<Filter>("all")
 
     const loadFavorites = useCallback(async () => {
         if (!user) {
@@ -25,124 +31,148 @@ export default function FavoritesScreen() {
             setLoading(false)
             return
         }
-
         try {
             setLoading(true)
             const data = await getFavoriteRestaurants()
             setFavorites(data)
         } catch (error) {
-            console.error('Error loading favorites:', error)
+            console.error("Error loading favorites:", error)
         } finally {
             setLoading(false)
         }
     }, [user])
 
-    useEffect(() => {
-        loadFavorites()
-    }, [loadFavorites])
+    // Recharge à chaque fois qu'on revient sur l'onglet
+    useFocusEffect(
+        useCallback(() => {
+            loadFavorites()
+        }, [loadFavorites]),
+    )
 
     const handleToggleFavorite = async (restaurantId: string) => {
         if (!user) return
         try {
             await toggleFav(restaurantId)
-            await loadFavorites()
+            setFavorites((prev) => prev.filter((r) => r.id !== restaurantId))
         } catch (error) {
-            console.error('Error toggling favorite:', error)
+            console.error("Error toggling favorite:", error)
         }
     }
 
+    const openCount = useMemo(() => favorites.filter((r) => isOpenNow(r.hours)).length, [favorites])
+    const shown = filter === "open" ? favorites.filter((r) => isOpenNow(r.hours)) : favorites
+
+    const header = (
+        <View style={styles.header}>
+            <Text style={type.screenTitle}>Tes favoris</Text>
+            {user && favorites.length > 0 ? (
+                <Text style={[type.meta, { fontSize: 14, marginTop: 2 }]}>
+                    {favorites.length} resto{favorites.length > 1 ? "s" : ""} gardé{favorites.length > 1 ? "s" : ""} sous le coude
+                </Text>
+            ) : null}
+        </View>
+    )
+
     const renderEmpty = (title: string, subtitle: string, cta: { label: string; onPress: () => void }) => (
         <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={styles.emptyScroll}
             refreshControl={
-                <RefreshControl
-                    refreshing={loading}
-                    onRefresh={loadFavorites}
-                    tintColor={colors.primary}
-                    colors={[colors.primary]}
-                />
+                <RefreshControl refreshing={loading && !!user} onRefresh={loadFavorites} tintColor={palette.ink} />
             }
         >
+            {header}
             <View style={styles.emptyContainer}>
-                <View style={styles.emptyIconCircle}>
-                    <Ionicons name="heart-outline" size={40} color={colors.primary} />
+                <View style={styles.emptyIcon}>
+                    <Ionicons name="heart" size={40} color={palette.tomato} />
                 </View>
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>{title}</Text>
-                <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
-                <Button title={cta.label} onPress={cta.onPress} style={styles.button} />
+                <Text style={[type.cardTitle, { textAlign: "center" }]}>{title}</Text>
+                <Text style={[type.meta, { fontSize: 14, textAlign: "center" }]}>{subtitle}</Text>
+                <Button title={cta.label} onPress={cta.onPress} style={{ alignSelf: "stretch", marginTop: 12 }} />
             </View>
         </ScrollView>
     )
 
-    // Non connecté
     if (!user) {
         return (
-            <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-                <View style={styles.header}>
-                    <Text style={[styles.headerTitle, { color: colors.text }]}>Mes Favoris</Text>
-                </View>
-                {renderEmpty(
-                    'Pas encore de favoris',
-                    'Connecte-toi pour sauvegarder tes restaurants préférés',
-                    { label: 'Se connecter', onPress: () => router.push('/auth/login') },
-                )}
+            <SafeAreaView style={styles.container} edges={["top"]}>
+                {renderEmpty("Garde tes bons plans", "Connecte-toi pour sauvegarder tes restos préférés.", {
+                    label: "Se connecter",
+                    onPress: () => router.push("/auth/login"),
+                })}
             </SafeAreaView>
         )
     }
 
-    // Connecté, aucun favori
     if (!loading && favorites.length === 0) {
         return (
-            <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-                <View style={styles.header}>
-                    <Text style={[styles.headerTitle, { color: colors.text }]}>Mes Favoris</Text>
-                </View>
-                {renderEmpty(
-                    'Aucun favori',
-                    'Ajoute des restaurants en favoris pour les retrouver ici',
-                    { label: 'Découvrir des restaurants', onPress: () => router.push('/(tabs)/') },
-                )}
+            <SafeAreaView style={styles.container} edges={["top"]}>
+                {renderEmpty("Aucun favori pour l'instant", "Touche le cœur sur un resto pour le retrouver ici.", {
+                    label: "Découvrir des restos",
+                    onPress: () => router.push("/(tabs)"),
+                })}
             </SafeAreaView>
         )
     }
 
-    // Liste des favoris
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-            <View style={styles.header}>
-                <Text style={[styles.headerTitle, { color: colors.text }]}>Mes Favoris</Text>
-                <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-                    {favorites.length} restaurant{favorites.length > 1 ? 's' : ''}
-                </Text>
-            </View>
-
+        <SafeAreaView style={styles.container} edges={["top"]}>
             <FlatList
-                data={favorites}
+                data={shown}
                 keyExtractor={(item) => item.id}
+                ListHeaderComponent={
+                    <View style={{ gap: 16, marginBottom: 16 }}>
+                        {header}
+                        <Segmented<Filter>
+                            options={[
+                                { value: "all", label: `Tous · ${favorites.length}` },
+                                { value: "open", label: `Ouverts · ${openCount}` },
+                            ]}
+                            value={filter}
+                            onChange={setFilter}
+                        />
+                    </View>
+                }
                 renderItem={({ item }) => (
-                    <RestaurantCard
+                    <FavoriteRow
                         restaurant={item}
-                        isFavorite={true}
-                        onToggleFavorite={() => handleToggleFavorite(item.id)}
+                        onPress={() => router.push(`/restaurant/${item.id}`)}
+                        onRemove={() => handleToggleFavorite(item.id)}
                     />
                 )}
+                ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
                 contentContainerStyle={styles.list}
                 showsVerticalScrollIndicator={false}
-                refreshControl={
-                    <RefreshControl
-                        refreshing={loading}
-                        onRefresh={loadFavorites}
-                        tintColor={colors.primary}
-                        colors={[colors.primary]}
-                    />
-                }
+                refreshControl={<RefreshControl refreshing={loading} onRefresh={loadFavorites} tintColor={palette.ink} />}
                 ListEmptyComponent={
                     loading ? (
-                        <View style={styles.skeletonWrap}>
+                        <View style={{ gap: 10 }}>
                             {[0, 1, 2].map((i) => (
-                                <RestaurantCardSkeleton key={i} />
+                                <Skeleton key={i} style={styles.rowSkeleton} />
                             ))}
                         </View>
+                    ) : (
+                        <Text style={[type.meta, { textAlign: "center", paddingVertical: 24 }]}>
+                            Aucun de tes favoris n'est ouvert en ce moment.
+                        </Text>
+                    )
+                }
+                ListFooterComponent={
+                    favorites.length > 0 ? (
+                        <TouchableOpacity
+                            style={styles.promo}
+                            onPress={() => router.push("/profile/notifications")}
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
+                        >
+                            <View style={styles.promoIcon}>
+                                <Ionicons name="notifications-outline" size={20} color={palette.ink} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.promoTitle}>Sois prévenu·e</Text>
+                                <Text style={styles.promoText}>quand un favori ajoute un menu</Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={20} color={palette.white} />
+                        </TouchableOpacity>
                     ) : null
                 }
             />
@@ -150,64 +180,152 @@ export default function FavoritesScreen() {
     )
 }
 
+function FavoriteRow({
+    restaurant,
+    onPress,
+    onRemove,
+}: {
+    restaurant: Restaurant
+    onPress: () => void
+    onRemove: () => void
+}) {
+    const category = getCategory(restaurant.categories?.[0])
+    const minPrice = minMenuPrice(restaurant.student_menu)
+    const open = isOpenNow(restaurant.hours)
+    return (
+        <View style={styles.row}>
+            <TouchableOpacity
+                style={styles.rowMain}
+                onPress={onPress}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`${restaurant.name}, voir la fiche`}
+            >
+                <RestaurantVisual restaurant={restaurant} style={styles.thumb} iconSize={32} dimmed={!open && !!restaurant.hours} />
+                <View style={styles.rowInfo}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                        {restaurant.name}
+                    </Text>
+                    <Text style={type.meta} numberOfLines={1}>
+                        {[category?.label, minPrice != null ? `dès ${formatEuro(minPrice)}` : null].filter(Boolean).join(" · ")}
+                    </Text>
+                    <OpenStatus hours={restaurant.hours} />
+                </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+                onPress={onRemove}
+                style={styles.heart}
+                accessibilityRole="button"
+                accessibilityLabel={`Retirer ${restaurant.name} des favoris`}
+            >
+                <Ionicons name="heart" size={20} color={palette.tomato} />
+            </TouchableOpacity>
+        </View>
+    )
+}
+
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+        backgroundColor: palette.paper,
     },
     header: {
-        paddingHorizontal: 20,
-        paddingTop: 8,
-        paddingBottom: 14,
-    },
-    headerTitle: {
-        fontSize: 26,
-        fontWeight: '800',
-        letterSpacing: -0.5,
-    },
-    headerSubtitle: {
-        fontSize: 13.5,
-        fontWeight: '500',
-        marginTop: 2,
+        paddingTop: 16,
     },
     list: {
         paddingHorizontal: 16,
-        paddingBottom: 110,
-        gap: 14,
+        paddingBottom: TAB_BAR_SPACE,
     },
-    skeletonWrap: {
-        gap: 14,
+    row: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        padding: 10,
+        paddingRight: 8,
+        borderRadius: radius.xl,
+        backgroundColor: palette.white,
     },
-    scrollContent: {
+    rowMain: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+    },
+    thumb: {
+        width: 72,
+        height: 72,
+        borderRadius: radius.md,
+    },
+    rowInfo: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+    },
+    rowTitle: {
+        fontFamily: fonts.displayBold,
+        fontSize: 17,
+        color: palette.ink,
+    },
+    heart: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: palette.tomatoSoft,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    rowSkeleton: {
+        height: 92,
+        borderRadius: radius.xl,
+    },
+    promo: {
+        marginTop: 16,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        padding: 14,
+        borderRadius: 18,
+        backgroundColor: palette.ink,
+    },
+    promoIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    promoTitle: {
+        fontFamily: fonts.semibold,
+        fontSize: 14,
+        color: palette.white,
+    },
+    promoText: {
+        fontFamily: fonts.medium,
+        fontSize: 13,
+        color: "rgba(255,255,255,0.75)",
+    },
+    emptyScroll: {
+        paddingHorizontal: 16,
+        paddingBottom: TAB_BAR_SPACE,
         flexGrow: 1,
     },
     emptyContainer: {
         flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 40,
-        paddingBottom: 60,
-        gap: 12,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 24,
+        gap: 8,
+        paddingVertical: 40,
     },
-    emptyIconCircle: {
-        width: 84,
-        height: 84,
-        borderRadius: 42,
-        backgroundColor: '#FFF1E8',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 4,
-    },
-    emptyTitle: {
-        fontSize: 20,
-        fontWeight: '700',
-    },
-    emptySubtitle: {
-        fontSize: 14.5,
-        textAlign: 'center',
-        lineHeight: 21,
-        marginBottom: 16,
-    },
-    button: {
-        minWidth: 220,
+    emptyIcon: {
+        width: 88,
+        height: 88,
+        borderRadius: 28,
+        backgroundColor: palette.white,
+        alignItems: "center",
+        justifyContent: "center",
+        transform: [{ rotate: "-6deg" }],
+        marginBottom: 10,
     },
 })

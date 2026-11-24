@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import type { LocationStatus } from "@/hooks/useUserLocation"
+import { fonts, palette, radius, shadow } from "@/constants/theme"
 
 interface Props {
     status: LocationStatus
@@ -27,7 +28,7 @@ export function LocationPermissionBanner({
     const action = config.action === "request" ? onRequest : onOpenSettings
 
     return (
-        <View style={styles.container}>
+        <View style={[styles.container, shadow.card]}>
             <View style={[styles.iconCircle, { backgroundColor: config.iconBg }]}>
                 <Ionicons name={config.icon} size={18} color={config.iconColor} />
             </View>
@@ -40,7 +41,7 @@ export function LocationPermissionBanner({
             </Pressable>
             {onDismiss && (
                 <Pressable onPress={onDismiss} hitSlop={10} style={styles.dismiss}>
-                    <Ionicons name="close" size={16} color="#94A3B8" />
+                    <Ionicons name="close" size={16} color={palette.muted} />
                 </Pressable>
             )}
         </View>
@@ -52,8 +53,8 @@ function getConfig(status: LocationStatus) {
         case "denied":
             return {
                 icon: "location-outline" as const,
-                iconBg: "#FFF5F0",
-                iconColor: "#FF6B35",
+                iconBg: palette.mustardSoft,
+                iconColor: palette.ink,
                 title: "Localisation refusée",
                 message: "Active-la dans les paramètres pour voir les restos près de toi.",
                 cta: "Paramètres",
@@ -62,8 +63,8 @@ function getConfig(status: LocationStatus) {
         case "services-off":
             return {
                 icon: "navigate-outline" as const,
-                iconBg: "#FFF5F0",
-                iconColor: "#FF6B35",
+                iconBg: palette.mustardSoft,
+                iconColor: palette.ink,
                 title: "GPS désactivé",
                 message: "Active la localisation de ton téléphone.",
                 cta: "Paramètres",
@@ -73,8 +74,8 @@ function getConfig(status: LocationStatus) {
         default:
             return {
                 icon: "alert-circle-outline" as const,
-                iconBg: "#FEF3C7",
-                iconColor: "#D97706",
+                iconBg: palette.mustardSoft,
+                iconColor: palette.mustardDark,
                 title: "Position indisponible",
                 message: "Impossible de récupérer ta position.",
                 cta: "Réessayer",
@@ -89,50 +90,47 @@ const styles = StyleSheet.create({
         alignItems: "center",
         gap: 10,
         marginHorizontal: 16,
-        marginTop: 8,
+        marginTop: 4,
         paddingHorizontal: 12,
         paddingVertical: 10,
-        backgroundColor: "#FFF",
-        borderRadius: 14,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 12,
-        elevation: 4,
+        backgroundColor: palette.white,
+        borderRadius: radius.lg,
     },
     iconCircle: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
+        width: 36,
+        height: 36,
+        borderRadius: 11,
         justifyContent: "center",
         alignItems: "center",
     },
     text: {
         flex: 1,
-        gap: 2,
+        gap: 1,
     },
     title: {
-        fontSize: 13,
-        fontWeight: "700",
-        color: "#1a1a1a",
+        fontFamily: fonts.semibold,
+        fontSize: 14,
+        color: palette.ink,
     },
     message: {
-        fontSize: 11.5,
-        color: "#64748B",
+        fontFamily: fonts.medium,
+        fontSize: 12,
+        lineHeight: 16,
+        color: palette.muted,
     },
     cta: {
+        height: 36,
         paddingHorizontal: 12,
-        paddingVertical: 7,
-        borderRadius: 10,
-        backgroundColor: "#FF6B35",
+        borderRadius: radius.sm,
+        backgroundColor: palette.ink,
+        justifyContent: "center",
     },
     ctaText: {
-        color: "#FFF",
-        fontSize: 12.5,
-        fontWeight: "700",
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.white,
     },
     dismiss: {
-        marginLeft: 2,
         padding: 2,
     },
 })

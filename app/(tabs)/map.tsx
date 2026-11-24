@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import MapView, { Circle } from "react-native-maps"
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
-import { Colors } from "@/constants/Colors"
+import { fonts, palette, radius, shadow } from "@/constants/theme"
 import { calculateDistance } from "@/lib/utils"
 import { minMenuPrice } from "@/lib/price"
 import { useRestaurantStore } from "@/stores/restaurants"
@@ -52,7 +52,6 @@ function computeTier(minPrice: number | null): PriceTier {
 
 export default function MapScreen() {
     const router = useRouter()
-    const colors = Colors.light
     const mapRef = useRef<MapView>(null)
 
     const restaurants = useRestaurantStore((s) => s.restaurants)
@@ -199,10 +198,10 @@ export default function MapScreen() {
 
     if (loading && restaurants.length === 0) {
         return (
-            <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+            <SafeAreaView style={[styles.container, { backgroundColor: palette.paper }]}>
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color={colors.primary} />
-                    <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+                    <ActivityIndicator size="large" color={palette.ink} />
+                    <Text style={styles.loadingText}>
                         Chargement de la carte...
                     </Text>
                 </View>
@@ -232,8 +231,8 @@ export default function MapScreen() {
                             longitude: userLocation.longitude,
                         }}
                         radius={filters.radiusKm * 1000}
-                        fillColor="rgba(255, 107, 53, 0.08)"
-                        strokeColor="rgba(255, 107, 53, 0.4)"
+                        fillColor="rgba(214, 58, 36, 0.07)"
+                        strokeColor="rgba(214, 58, 36, 0.45)"
                         strokeWidth={2}
                     />
                 )}
@@ -272,16 +271,15 @@ export default function MapScreen() {
             <TouchableOpacity
                 onPress={centerOnUser}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Me recentrer"
                 style={[
                     styles.locationFab,
+                    shadow.card,
                     selectedRestaurant ? styles.locationFabRaised : null,
                 ]}
             >
-                <Ionicons
-                    name={locAvailable ? "navigate" : "navigate-outline"}
-                    size={20}
-                    color={locAvailable ? "#FF6B35" : "#94A3B8"}
-                />
+                <Ionicons name="locate" size={22} color={locAvailable ? palette.ink : palette.muted} />
             </TouchableOpacity>
 
             {/* Legende prix (en bas-gauche, cachee si card affichee) */}
@@ -304,8 +302,8 @@ export default function MapScreen() {
             {/* Empty state si filtres trop restrictifs */}
             {filteredRestaurants.length === 0 && !selectedRestaurant && (
                 <View style={styles.emptyOverlay} pointerEvents="none">
-                    <View style={styles.emptyCard}>
-                        <Ionicons name="search" size={28} color="#94A3B8" />
+                    <View style={[styles.emptyCard, shadow.float]}>
+                        <Ionicons name="search" size={28} color={palette.ink} />
                         <Text style={styles.emptyTitle}>Aucun resto trouvé</Text>
                         <Text style={styles.emptyMsg}>
                             Essaye d'élargir tes filtres ou ta zone de recherche.
@@ -320,7 +318,7 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#F1F5F9",
+        backgroundColor: "#ECE8DF",
     },
     loadingContainer: {
         flex: 1,
@@ -329,7 +327,9 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     loadingText: {
+        fontFamily: fonts.medium,
         fontSize: 15,
+        color: palette.muted,
     },
     topOverlay: {
         position: "absolute",
@@ -342,21 +342,16 @@ const styles = StyleSheet.create({
         position: "absolute",
         bottom: 106,
         right: 16,
-        width: 50,
-        height: 50,
-        borderRadius: 25,
-        backgroundColor: "#FFF",
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+        backgroundColor: palette.white,
         justifyContent: "center",
         alignItems: "center",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.18,
-        shadowRadius: 12,
-        elevation: 8,
     },
     locationFabRaised: {
-        // Quand la card du resto est visible, on remonte le FAB au-dessus
-        bottom: 390,
+        // Quand la carte du resto est visible, on remonte le bouton au-dessus
+        bottom: 290,
     },
     legendWrapper: {
         position: "absolute",
@@ -373,29 +368,25 @@ const styles = StyleSheet.create({
         alignItems: "center",
     },
     emptyCard: {
-        backgroundColor: "#FFF",
+        backgroundColor: palette.white,
         paddingHorizontal: 24,
         paddingVertical: 22,
-        borderRadius: 18,
+        borderRadius: radius.xl,
         alignItems: "center",
         gap: 8,
         maxWidth: 280,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.12,
-        shadowRadius: 18,
-        elevation: 6,
     },
     emptyTitle: {
-        fontSize: 15,
-        fontWeight: "700",
-        color: "#1a1a1a",
+        fontFamily: fonts.displayBold,
+        fontSize: 18,
+        color: palette.ink,
         marginTop: 4,
     },
     emptyMsg: {
-        fontSize: 12.5,
-        color: "#64748B",
+        fontFamily: fonts.medium,
+        fontSize: 13,
+        color: palette.muted,
         textAlign: "center",
-        lineHeight: 17,
+        lineHeight: 18,
     },
 })
