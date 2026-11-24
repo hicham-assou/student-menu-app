@@ -25,7 +25,7 @@ export function Skeleton({ style }: SkeletonProps) {
 
 const styles = StyleSheet.create({
     base: {
-        backgroundColor: "#E7E1DA",
+        backgroundColor: "#E9E5DC",
         borderRadius: 8,
     },
 })
