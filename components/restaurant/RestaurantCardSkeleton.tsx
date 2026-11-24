@@ -1,17 +1,16 @@
 import { StyleSheet, View } from "react-native"
 import { Skeleton } from "@/components/ui/Skeleton"
+import { palette, radius } from "@/constants/theme"
 
-/** Placeholder animé reprenant la forme d'une RestaurantCard (210px). */
+/** Placeholder animé reprenant la forme d'une RestaurantCard. */
 export function RestaurantCardSkeleton() {
     return (
         <View style={styles.card}>
-            <Skeleton style={styles.fill} />
-            <View style={styles.info}>
-                <View style={{ flex: 1, gap: 8 }}>
-                    <Skeleton style={styles.lineName} />
-                    <Skeleton style={styles.lineCity} />
-                </View>
-                <Skeleton style={styles.price} />
+            <Skeleton style={styles.visual} />
+            <View style={styles.body}>
+                <Skeleton style={styles.lineName} />
+                <Skeleton style={styles.lineMeta} />
+                <Skeleton style={styles.lineStatus} />
             </View>
         </View>
     )
@@ -19,42 +18,31 @@ export function RestaurantCardSkeleton() {
 
 const styles = StyleSheet.create({
     card: {
-        height: 210,
-        borderRadius: 24,
+        borderRadius: radius.card,
         overflow: "hidden",
-        backgroundColor: "#F1ECE6",
+        backgroundColor: palette.white,
     },
-    fill: {
-        ...StyleSheet.absoluteFillObject,
-        borderRadius: 24,
+    visual: {
+        height: 156,
+        borderRadius: 0,
     },
-    info: {
-        position: "absolute",
-        left: 0,
-        right: 0,
-        bottom: 0,
-        flexDirection: "row",
-        alignItems: "flex-end",
-        justifyContent: "space-between",
+    body: {
         padding: 16,
         gap: 10,
     },
     lineName: {
-        width: "65%",
+        width: "60%",
         height: 18,
         borderRadius: 6,
-        backgroundColor: "#D8D0C7",
     },
-    lineCity: {
-        width: "40%",
+    lineMeta: {
+        width: "45%",
         height: 12,
         borderRadius: 6,
-        backgroundColor: "#D8D0C7",
     },
-    price: {
-        width: 64,
-        height: 30,
-        borderRadius: 16,
-        backgroundColor: "#D8D0C7",
+    lineStatus: {
+        width: "35%",
+        height: 12,
+        borderRadius: 6,
     },
 })
