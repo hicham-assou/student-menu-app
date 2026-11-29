@@ -13,6 +13,7 @@ import { RestaurantVisual } from "@/components/ui/CategoryArt"
 import { formatEuro, OpenStatus, Segmented } from "@/components/ui/kit"
 import { Skeleton } from "@/components/ui/Skeleton"
 import { fonts, palette, radius, TAB_BAR_SPACE, type } from "@/constants/theme"
+import { FEATURES } from "@/constants/features"
 import type { Restaurant } from "@/types"
 
 type Filter = "all" | "open"
@@ -157,7 +158,7 @@ export default function FavoritesScreen() {
                     )
                 }
                 ListFooterComponent={
-                    favorites.length > 0 ? (
+                    FEATURES.notifications && favorites.length > 0 ? (
                         <TouchableOpacity
                             style={styles.promo}
                             onPress={() => router.push("/profile/notifications")}

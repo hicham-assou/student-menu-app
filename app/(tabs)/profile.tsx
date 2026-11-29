@@ -11,6 +11,7 @@ import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 import { Button } from "@/components/ui/Button"
 import { GroupLabel, initials } from "@/components/ui/kit"
 import { fonts, palette, radius, TAB_BAR_SPACE, type } from "@/constants/theme"
+import { FEATURES } from "@/constants/features"
 
 const APP_VERSION = "1.0.0"
 
@@ -310,13 +311,15 @@ export default function ProfileScreen() {
                             label="Mes avis"
                             onPress={() => router.push("/profile/reviews")}
                         />
-                        <MenuRow
-                            icon="notifications-outline"
-                            iconBg="#CFE3EE"
-                            iconColor="#24597A"
-                            label="Notifications"
-                            onPress={() => router.push("/profile/notifications")}
-                        />
+                        {FEATURES.notifications && (
+                            <MenuRow
+                                icon="notifications-outline"
+                                iconBg="#CFE3EE"
+                                iconColor="#24597A"
+                                label="Notifications"
+                                onPress={() => router.push("/profile/notifications")}
+                            />
+                        )}
                         <MenuRow
                             icon="add"
                             iconBg="#D5E3CF"

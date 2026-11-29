@@ -23,6 +23,7 @@ import { CategoryIcon } from "@/components/ui/CategoryArt"
 import { Chip, InitialsAvatar, RoundButton } from "@/components/ui/kit"
 import { CATEGORIES } from "@/constants/discovery"
 import { fonts, palette, radius, TAB_BAR_SPACE, type } from "@/constants/theme"
+import { FEATURES } from "@/constants/features"
 import { isOpenNow } from "@/lib/hours"
 import { minMenuPrice } from "@/lib/price"
 import { calculateDistance } from "@/lib/utils"
@@ -146,11 +147,13 @@ export default function HomeScreen() {
                     stud<Text style={{ color: palette.tomato }}>'</Text>table
                 </Text>
                 <View style={styles.topActions}>
-                    <RoundButton
-                        icon="notifications-outline"
-                        label="Notifications"
-                        onPress={() => router.push(user ? "/profile/notifications" : "/auth/login")}
-                    />
+                    {FEATURES.notifications && (
+                        <RoundButton
+                            icon="notifications-outline"
+                            label="Notifications"
+                            onPress={() => router.push(user ? "/profile/notifications" : "/auth/login")}
+                        />
+                    )}
                     <TouchableOpacity
                         onPress={() => router.push("/(tabs)/profile")}
                         accessibilityRole="button"
