@@ -1,14 +1,8 @@
 import { useState } from "react"
-import {
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
-} from "react-native"
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
+import { fonts, palette, radius, shadow } from "@/constants/theme"
+import { Chip } from "@/components/ui/kit"
 
 export type PriceFilter = "all" | "low" | "mid" | "high"
 
@@ -27,19 +21,13 @@ interface MapFiltersProps {
     canFilterByRadius: boolean
 }
 
-const PRICE_OPTIONS: { value: PriceFilter; label: string; color: string }[] = [
-    { value: "low", label: "< 7€", color: "#10B981" },
-    { value: "mid", label: "7-10€", color: "#F59E0B" },
-    { value: "high", label: "> 10€", color: "#EF4444" },
+const PRICE_OPTIONS: { value: PriceFilter; label: string }[] = [
+    { value: "low", label: "Moins de 7 €" },
+    { value: "mid", label: "7 à 10 €" },
+    { value: "high", label: "10 € +" },
 ]
 
-export function MapFilters({
-    state,
-    onChange,
-    onToggleRadius,
-    resultCount,
-    canFilterByRadius,
-}: MapFiltersProps) {
+export function MapFilters({ state, onChange, onToggleRadius, resultCount, canFilterByRadius }: MapFiltersProps) {
     const [searchFocused, setSearchFocused] = useState(false)
 
     const setPrice = (price: PriceFilter) => {
@@ -51,153 +39,74 @@ export function MapFilters({
         onChange({ ...state, radiusKm: next })
     }
 
-    const hasActiveFilters =
-        state.search.length > 0 || state.radiusEnabled || state.price !== "all"
+    const hasActiveFilters = state.search.length > 0 || state.radiusEnabled || state.price !== "all"
 
     const reset = () => {
-        onChange({
-            search: "",
-            radiusEnabled: false,
-            radiusKm: state.radiusKm,
-            price: "all",
-        })
+        onChange({ search: "", radiusEnabled: false, radiusKm: state.radiusKm, price: "all" })
     }
 
     return (
         <View style={styles.container} pointerEvents="box-none">
-            {/* Search bar */}
-            <View
-                style={[
-                    styles.searchBar,
-                    searchFocused && styles.searchBarFocused,
-                ]}
-            >
-                <Ionicons name="search" size={18} color="#94A3B8" />
+            {/* Recherche */}
+            <View style={[styles.searchBar, shadow.card, searchFocused && styles.searchBarFocused]}>
+                <Ionicons name="search" size={20} color={palette.muted} />
                 <TextInput
-                    placeholder="Rechercher un restaurant..."
-                    placeholderTextColor="#94A3B8"
+                    placeholder="Chercher un resto, une ville…"
+                    placeholderTextColor={palette.muted}
                     value={state.search}
                     onChangeText={(t) => onChange({ ...state, search: t })}
                     onFocus={() => setSearchFocused(true)}
                     onBlur={() => setSearchFocused(false)}
                     style={styles.searchInput}
                     returnKeyType="search"
+                    accessibilityLabel="Rechercher sur la carte"
                 />
                 {state.search.length > 0 && (
-                    <Pressable
-                        onPress={() => onChange({ ...state, search: "" })}
-                        hitSlop={10}
-                    >
-                        <Ionicons name="close-circle" size={18} color="#CBD5E1" />
+                    <Pressable onPress={() => onChange({ ...state, search: "" })} hitSlop={10} accessibilityLabel="Effacer">
+                        <Ionicons name="close-circle" size={18} color={palette.closedDot} />
                     </Pressable>
                 )}
+                <View style={styles.countPill}>
+                    <Text style={styles.countText}>{resultCount}</Text>
+                </View>
             </View>
 
-            {/* Filter chips */}
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipsRow}
-            >
-                {/* Compteur */}
-                <View style={[styles.chip, styles.chipCount]}>
-                    <Ionicons name="restaurant" size={14} color="#FF6B35" />
-                    <Text style={styles.chipCountText}>
-                        {resultCount} resto{resultCount > 1 ? "s" : ""}
-                    </Text>
-                </View>
-
-                {/* Rayon */}
-                <TouchableOpacity
-                    onPress={onToggleRadius}
+            {/* Filtres */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+                <Chip
+                    floating
+                    icon="locate"
+                    label={state.radiusEnabled ? `${state.radiusKm} km` : "Rayon"}
+                    active={state.radiusEnabled}
                     disabled={!canFilterByRadius}
-                    activeOpacity={0.85}
-                    style={[
-                        styles.chip,
-                        state.radiusEnabled && styles.chipActive,
-                        !canFilterByRadius && styles.chipDisabled,
-                    ]}
-                >
-                    <Ionicons
-                        name="locate"
-                        size={14}
-                        color={state.radiusEnabled ? "#FFF" : "#FF6B35"}
-                    />
-                    <Text
-                        style={[
-                            styles.chipText,
-                            state.radiusEnabled && styles.chipTextActive,
-                        ]}
-                    >
-                        {state.radiusEnabled ? `${state.radiusKm} km` : "Rayon"}
-                    </Text>
-                </TouchableOpacity>
+                    onPress={onToggleRadius}
+                />
 
-                {/* Controles rayon (visible si actif) */}
                 {state.radiusEnabled && (
                     <View style={styles.radiusGroup}>
-                        <Pressable
-                            onPress={() => setRadius(-1)}
-                            style={styles.radiusBtn}
-                            hitSlop={5}
-                        >
-                            <Ionicons name="remove" size={16} color="#1a1a1a" />
+                        <Pressable onPress={() => setRadius(-1)} style={[styles.radiusBtn, shadow.soft]} hitSlop={5} accessibilityLabel="Réduire le rayon">
+                            <Ionicons name="remove" size={16} color={palette.ink} />
                         </Pressable>
-                        <Pressable
-                            onPress={() => setRadius(1)}
-                            style={styles.radiusBtn}
-                            hitSlop={5}
-                        >
-                            <Ionicons name="add" size={16} color="#1a1a1a" />
+                        <Pressable onPress={() => setRadius(1)} style={[styles.radiusBtn, shadow.soft]} hitSlop={5} accessibilityLabel="Agrandir le rayon">
+                            <Ionicons name="add" size={16} color={palette.ink} />
                         </Pressable>
                     </View>
                 )}
 
-                {/* Prix */}
-                {PRICE_OPTIONS.map((opt) => {
-                    const active = state.price === opt.value
-                    return (
-                        <TouchableOpacity
-                            key={opt.value}
-                            onPress={() => setPrice(opt.value)}
-                            activeOpacity={0.85}
-                            style={[
-                                styles.chip,
-                                active && {
-                                    backgroundColor: opt.color,
-                                    borderColor: opt.color,
-                                },
-                            ]}
-                        >
-                            <View
-                                style={[
-                                    styles.priceDot,
-                                    { backgroundColor: active ? "#FFF" : opt.color },
-                                ]}
-                            />
-                            <Text
-                                style={[
-                                    styles.chipText,
-                                    active && styles.chipTextActive,
-                                ]}
-                            >
-                                {opt.label}
-                            </Text>
-                        </TouchableOpacity>
-                    )
-                })}
+                {PRICE_OPTIONS.map((opt) => (
+                    <Chip
+                        key={opt.value}
+                        floating
+                        label={opt.label}
+                        active={state.price === opt.value}
+                        onPress={() => setPrice(opt.value)}
+                    />
+                ))}
 
-                {/* Reset */}
                 {hasActiveFilters && (
-                    <TouchableOpacity
-                        onPress={reset}
-                        activeOpacity={0.85}
-                        style={[styles.chip, styles.chipReset]}
-                    >
-                        <Ionicons name="refresh" size={13} color="#64748B" />
-                        <Text style={[styles.chipText, { color: "#64748B" }]}>
-                            Reset
-                        </Text>
+                    <TouchableOpacity onPress={reset} activeOpacity={0.85} style={[styles.reset, shadow.soft]} accessibilityRole="button">
+                        <Ionicons name="refresh" size={14} color={palette.ink} />
+                        <Text style={styles.resetText}>Effacer</Text>
                     </TouchableOpacity>
                 )}
             </ScrollView>
@@ -208,80 +117,49 @@ export function MapFilters({
 const styles = StyleSheet.create({
     container: {
         gap: 10,
-        paddingHorizontal: 16,
         paddingTop: 8,
     },
     searchBar: {
+        marginHorizontal: 16,
+        height: 52,
         flexDirection: "row",
         alignItems: "center",
-        gap: 8,
-        backgroundColor: "#FFF",
-        paddingHorizontal: 14,
-        paddingVertical: 11,
-        borderRadius: 16,
-        borderWidth: 1.5,
-        borderColor: "transparent",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.08,
-        shadowRadius: 10,
-        elevation: 4,
+        gap: 10,
+        backgroundColor: palette.white,
+        paddingLeft: 14,
+        paddingRight: 8,
+        borderRadius: radius.lg,
+        borderWidth: 2,
+        borderColor: palette.white,
     },
     searchBarFocused: {
-        borderColor: "#FF6B35",
+        borderColor: palette.ink,
     },
     searchInput: {
         flex: 1,
-        fontSize: 14.5,
-        color: "#1a1a1a",
+        fontFamily: fonts.medium,
+        fontSize: 15,
+        color: palette.ink,
         padding: 0,
     },
-    chipsRow: {
-        flexDirection: "row",
-        gap: 8,
-        paddingRight: 16,
-    },
-    chip: {
-        flexDirection: "row",
+    countPill: {
+        minWidth: 34,
+        height: 34,
+        paddingHorizontal: 8,
+        borderRadius: 11,
+        backgroundColor: palette.ink,
         alignItems: "center",
-        gap: 6,
-        paddingHorizontal: 13,
-        paddingVertical: 9,
-        borderRadius: 22,
-        backgroundColor: "#FFF",
-        borderWidth: 1.5,
-        borderColor: "transparent",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.07,
-        shadowRadius: 6,
-        elevation: 2,
+        justifyContent: "center",
     },
-    chipActive: {
-        backgroundColor: "#FF6B35",
-        borderColor: "#FF6B35",
-    },
-    chipDisabled: {
-        opacity: 0.45,
-    },
-    chipText: {
+    countText: {
+        fontFamily: fonts.bold,
         fontSize: 13,
-        fontWeight: "700",
-        color: "#1a1a1a",
+        color: palette.mustard,
     },
-    chipTextActive: {
-        color: "#FFF",
-    },
-    chipCount: {
-        backgroundColor: "#FFF5F0",
-    },
-    chipCountText: {
-        fontSize: 13,
-        fontWeight: "700",
-        color: "#1a1a1a",
-    },
-    chipReset: {
-        backgroundColor: "#F1F5F9",
+    chipsRow: {
+        gap: 8,
+        paddingHorizontal: 16,
+        paddingBottom: 6,
     },
     radiusGroup: {
         flexDirection: "row",
@@ -291,18 +169,22 @@ const styles = StyleSheet.create({
         width: 36,
         height: 36,
         borderRadius: 18,
-        backgroundColor: "#FFF",
+        backgroundColor: palette.white,
         justifyContent: "center",
         alignItems: "center",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.07,
-        shadowRadius: 6,
-        elevation: 2,
     },
-    priceDot: {
-        width: 8,
-        height: 8,
-        borderRadius: 4,
+    reset: {
+        height: 36,
+        paddingHorizontal: 12,
+        borderRadius: radius.pill,
+        backgroundColor: palette.sand,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+    },
+    resetText: {
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.ink,
     },
 })

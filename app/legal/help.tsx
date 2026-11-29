@@ -1,107 +1,107 @@
-import {Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View} from "react-native"
-import {SafeAreaView} from "react-native-safe-area-context"
-import {Stack} from "expo-router"
-import {Ionicons} from "@expo/vector-icons"
-import {useColorScheme} from "@/components/useColorScheme.web"
-import {Colors} from "@/constants/Colors"
+import { useState } from "react"
+import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { SafeAreaView } from "react-native-safe-area-context"
+import { useRouter } from "expo-router"
+import { Ionicons } from "@expo/vector-icons"
+import { GroupLabel, ScreenHeader } from "@/components/ui/kit"
+import { fonts, palette, radius } from "@/constants/theme"
+
+const SUPPORT_EMAIL = "StudTable@outlook.com"
+
+const FAQ = [
+    {
+        q: "Comment profiter d'un menu étudiant ?",
+        a: "Montre ta carte étudiante valide au moment de commander. Chaque resto précise ses conditions (jours, horaires, sur place ou à emporter) sur sa fiche, juste sous les menus.",
+    },
+    {
+        q: "Comment trouver des restos près de moi ?",
+        a: "Va dans l'onglet « Carte » et autorise la localisation. Sur l'accueil, le tri « Près de moi » classe aussi les restos par distance.",
+    },
+    {
+        q: "Comment ajouter un resto en favori ?",
+        a: "Touche le cœur sur la carte d'un resto ou en haut de sa fiche. Tu retrouves tous tes favoris dans l'onglet « Favoris ».",
+    },
+    {
+        q: "Un prix ou un horaire est faux, je fais quoi ?",
+        a: "En bas de la fiche du resto, touche « Signale-le ». On vérifie et on corrige au plus vite.",
+    },
+    {
+        q: "Je gère un resto, comment apparaître ?",
+        a: "L'inscription des gérants depuis l'app arrive bientôt. En attendant, écris-nous à l'adresse ci-dessous : on t'ajoute et tu pourras modifier ta fiche et voir tes statistiques depuis « Mes restaurants ».",
+    },
+    {
+        q: "Comment supprimer mon compte ?",
+        a: "Dans l'onglet « Profil », tout en bas : « Supprimer mon compte ». Tes favoris et tes avis sont effacés avec lui.",
+    },
+]
 
 export default function HelpScreen() {
-    const colorScheme = useColorScheme() ?? "light"
-    const colors = Colors[colorScheme]
+    const router = useRouter()
+    const [open, setOpen] = useState<number | null>(0)
 
     return (
-        <SafeAreaView style={[styles.container, {backgroundColor: colors.background}]}>
-            <Stack.Screen options={{title: "Aide & Support", headerBackTitle: "Retour"}}/>
-            <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-                <Text style={[styles.title, {color: colors.text}]}>Centre d'aide</Text>
-                <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
-                    Besoin d'aide ? Nous sommes là pour vous !
-                </Text>
+        <SafeAreaView style={styles.container}>
+            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+                <ScreenHeader title="Aide & support" />
 
-                <View style={styles.section}>
-                    <Text style={[styles.sectionTitle, {color: colors.text}]}>Questions fréquentes</Text>
-
-                    <View style={[styles.faqCard, {backgroundColor: colors.surface, borderColor: colors.border}]}>
-                        <Text style={[styles.faqQuestion, {color: colors.text}]}>Comment créer un compte ?</Text>
-                        <Text style={[styles.faqAnswer, {color: colors.textSecondary}]}>
-                            Cliquez sur "Se connecter" puis "Créer un compte". Renseignez votre nom, email et mot de
-                            passe. Indiquez
-                            si vous êtes étudiant ou gérant de restaurant.
-                        </Text>
-                    </View>
-
-                    <View style={[styles.faqCard, {backgroundColor: colors.surface, borderColor: colors.border}]}>
-                        <Text style={[styles.faqQuestion, {color: colors.text}]}>Comment trouver des restaurants près de
-                            moi ?</Text>
-                        <Text style={[styles.faqAnswer, {color: colors.textSecondary}]}>
-                            Allez dans l'onglet "Carte" et autorisez la géolocalisation. Les restaurants à proximité
-                            s'afficheront
-                            automatiquement avec leur distance.
-                        </Text>
-                    </View>
-
-                    <View style={[styles.faqCard, {backgroundColor: colors.surface, borderColor: colors.border}]}>
-                        <Text style={[styles.faqQuestion, {color: colors.text}]}>Comment ajouter un restaurant en favori
-                            ?</Text>
-                        <Text style={[styles.faqAnswer, {color: colors.textSecondary}]}>
-                            Sur la page d'un restaurant, cliquez sur l'icône de cœur en haut à droite. Retrouvez tous
-                            vos favoris
-                            dans l'onglet "Favoris".
-                        </Text>
-                    </View>
-
-                    <View style={[styles.faqCard, {backgroundColor: colors.surface, borderColor: colors.border}]}>
-                        <Text style={[styles.faqQuestion, {color: colors.text}]}>
-                            Je suis gérant, comment ajouter mon restaurant ?
-                        </Text>
-                        <Text style={[styles.faqAnswer, {color: colors.textSecondary}]}>
-                            Créez un compte en tant que "Gérant de restaurant". Accédez ensuite à "Mes restaurants"
-                            depuis votre
-                            profil et cliquez sur "Ajouter un restaurant".
-                        </Text>
-                    </View>
-
-                    <View style={[styles.faqCard, {backgroundColor: colors.surface, borderColor: colors.border}]}>
-                        <Text style={[styles.faqQuestion, {color: colors.text}]}>Comment modifier les informations de
-                            mon restaurant ?</Text>
-                        <Text style={[styles.faqAnswer, {color: colors.textSecondary}]}>
-                            Dans "Mes restaurants", cliquez sur l'icône de crayon à côté du restaurant que vous
-                            souhaitez modifier.
-                        </Text>
-                    </View>
-
-                    <View style={[styles.faqCard, {backgroundColor: colors.surface, borderColor: colors.border}]}>
-                        <Text style={[styles.faqQuestion, {color: colors.text}]}>Où puis-je voir les statistiques de mon
-                            restaurant ?</Text>
-                        <Text style={[styles.faqAnswer, {color: colors.textSecondary}]}>
-                            Dans "Mes restaurants", cliquez sur "Statistiques" pour voir le nombre de vues,
-                            d'itinéraires, d'appels
-                            et de favoris sur différentes périodes.
-                        </Text>
+                <View>
+                    <GroupLabel>Questions fréquentes</GroupLabel>
+                    <View style={{ gap: 8 }}>
+                        {FAQ.map((item, i) => {
+                            const expanded = open === i
+                            return (
+                                <View key={i} style={styles.faq}>
+                                    <TouchableOpacity
+                                        style={[styles.faqQ, expanded && styles.faqQOpen]}
+                                        onPress={() => setOpen(expanded ? null : i)}
+                                        activeOpacity={0.8}
+                                        accessibilityRole="button"
+                                        accessibilityState={{ expanded }}
+                                    >
+                                        <Text style={[styles.faqQText, expanded && { fontFamily: fonts.bold }]}>{item.q}</Text>
+                                        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={18} color={palette.ink} />
+                                    </TouchableOpacity>
+                                    {expanded && <Text style={styles.faqA}>{item.a}</Text>}
+                                </View>
+                            )
+                        })}
                     </View>
                 </View>
 
-                <View style={styles.section}>
-                    <Text style={[styles.sectionTitle, {color: colors.text}]}>Nous contacter</Text>
-
+                <View style={styles.contact}>
+                    <View style={styles.contactHead}>
+                        <View style={styles.contactIcon}>
+                            <Ionicons name="chatbubble-outline" size={22} color={palette.ink} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.contactTitle}>Pas trouvé ta réponse ?</Text>
+                            <Text style={styles.contactText}>Écris-nous, une vraie personne te répond.</Text>
+                        </View>
+                    </View>
+                    <Text style={styles.contactEmail} selectable>
+                        {SUPPORT_EMAIL}
+                    </Text>
                     <TouchableOpacity
-                        style={[styles.contactCard, {backgroundColor: colors.surface, borderColor: colors.border}]}
-                        onPress={() => Linking.openURL("mailto:StudTable@outlook.com")}
+                        style={styles.contactBtn}
+                        onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
                     >
-                        <View style={[styles.iconContainer, {backgroundColor: `${colors.primary}20`}]}>
-                            <Ionicons name="mail" size={24} color={colors.primary}/>
-                        </View>
-                        <View style={styles.contactInfo}>
-                            <Text style={[styles.contactLabel, {color: colors.textSecondary}]}>Email</Text>
-                            <Text style={[styles.contactValue, {color: colors.text}]}>StudTable@outlook.com</Text>
-                            <Text style={[styles.contactHours, {color: colors.textSecondary}]}>
-                                Réponse sous 24-48h
-                            </Text>
-                        </View>
-                        <Ionicons name="chevron-forward" size={20} color={colors.textSecondary}/>
+                        <Text style={styles.contactBtnText}>Nous écrire</Text>
                     </TouchableOpacity>
                 </View>
-                <View style={styles.footer}/>
+
+                <View style={styles.docs}>
+                    {[
+                        { label: "Conditions d'utilisation", href: "/legal/terms" as const },
+                        { label: "Confidentialité", href: "/legal/privacy" as const },
+                        { label: "Mentions légales", href: "/legal/mentions" as const },
+                    ].map((d) => (
+                        <TouchableOpacity key={d.href} style={styles.docChip} onPress={() => router.push(d.href)} accessibilityRole="link">
+                            <Text style={styles.docChipText}>{d.label}</Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
             </ScrollView>
         </SafeAreaView>
     )
@@ -110,75 +110,107 @@ export default function HelpScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+        backgroundColor: palette.paper,
     },
     content: {
-        flex: 1,
-        padding: 20,
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 40,
+        gap: 22,
     },
-    title: {
-        fontSize: 24,
-        fontWeight: "700",
-        marginBottom: 8,
+    faq: {
+        backgroundColor: palette.white,
+        borderRadius: radius.xl,
+        overflow: "hidden",
     },
-    subtitle: {
-        fontSize: 15,
-        marginBottom: 32,
-    },
-    section: {
-        marginBottom: 32,
-    },
-    sectionTitle: {
-        fontSize: 18,
-        fontWeight: "600",
-        marginBottom: 16,
-    },
-    faqCard: {
-        padding: 16,
-        borderRadius: 12,
-        borderWidth: 1,
-        marginBottom: 12,
-    },
-    faqQuestion: {
-        fontSize: 16,
-        fontWeight: "600",
-        marginBottom: 8,
-    },
-    faqAnswer: {
-        fontSize: 14,
-        lineHeight: 20,
-    },
-    contactCard: {
+    faqQ: {
         flexDirection: "row",
         alignItems: "center",
-        padding: 16,
-        borderRadius: 12,
-        borderWidth: 1,
-        marginBottom: 12,
+        gap: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 15,
     },
-    iconContainer: {
-        width: 48,
-        height: 48,
-        borderRadius: 12,
-        justifyContent: "center",
-        alignItems: "center",
-        marginRight: 16,
+    faqQOpen: {
+        backgroundColor: palette.mustard,
     },
-    contactInfo: {
+    faqQText: {
         flex: 1,
+        fontFamily: fonts.semibold,
+        fontSize: 15,
+        color: palette.ink,
     },
-    contactLabel: {
-        fontSize: 12,
-        marginBottom: 2,
+    faqA: {
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 16,
+        fontFamily: fonts.regular,
+        fontSize: 14.5,
+        lineHeight: 21,
+        color: palette.body,
     },
-    contactValue: {
-        fontSize: 16,
-        fontWeight: "600",
-        marginBottom: 2,
+    contact: {
+        backgroundColor: palette.ink,
+        borderRadius: radius.card,
+        padding: 20,
+        gap: 14,
     },
-    contactHours: {
-        fontSize: 12,
+    contactHead: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
     },
-    footer: {
-        height: 40,
+    contactIcon: {
+        width: 44,
+        height: 44,
+        borderRadius: 14,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    contactTitle: {
+        fontFamily: fonts.displayBold,
+        fontSize: 19,
+        color: palette.white,
+    },
+    contactText: {
+        fontFamily: fonts.medium,
+        fontSize: 13,
+        color: "rgba(255,255,255,0.75)",
+    },
+    contactEmail: {
+        fontFamily: fonts.semibold,
+        fontSize: 15,
+        color: palette.mustard,
+    },
+    contactBtn: {
+        height: 50,
+        borderRadius: radius.md,
+        backgroundColor: palette.white,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    contactBtnText: {
+        fontFamily: fonts.semibold,
+        fontSize: 15,
+        color: palette.ink,
+    },
+    docs: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+    },
+    docChip: {
+        height: 38,
+        paddingHorizontal: 14,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        borderColor: palette.line,
+        backgroundColor: palette.white,
+        justifyContent: "center",
+    },
+    docChipText: {
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.ink,
     },
 })

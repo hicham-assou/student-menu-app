@@ -1,79 +1,78 @@
 import { memo, useEffect, useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { PixelRatio, Platform, StyleSheet, View } from "react-native"
 import { Marker } from "react-native-maps"
-import Svg, { Circle } from "react-native-svg"
+import { MarkerArt, MARKER_H, MARKER_W, TIER_STYLES, type MarkerSpec, type PriceTier } from "@/components/map/markerArt"
+import { palette } from "@/constants/theme"
 import type { Restaurant } from "@/types"
 
-export type PriceTier = "low" | "mid" | "high" | "unknown"
+export { TIER_STYLES, type PriceTier }
 
 interface RestaurantMarkerProps {
     restaurant: Restaurant
     selected: boolean
-    minPrice: number | null
-    tier: PriceTier
+    spec: MarkerSpec
+    /**
+     * Android uniquement (voir useMarkerImages) : image PNG de l'épingle.
+     * undefined = encore en préparation, null = la conversion a échoué.
+     */
+    imageUri?: string | null
     onPress: (restaurant: Restaurant) => void
 }
 
-const TIER_COLORS: Record<PriceTier, string> = {
-    low: "#10B981",
-    mid: "#F59E0B",
-    high: "#EF4444",
-    unknown: "#94A3B8",
-}
+// Épingle de secours sur Android : un rond qui tient dans l'image de
+// 100 × 100 pixels physiques que react-native-maps capture.
+const FALLBACK_BOX = Math.floor(100 / PixelRatio.get())
 
-// Boite FIXE (jamais redimensionnee) : le halo de selection est dessine
-// a l'interieur, donc aucun re-layout casse sur Android.
-const BOX = 36
-
-function RestaurantMarkerInner({
-    restaurant,
-    selected,
-    tier,
-    onPress,
-}: RestaurantMarkerProps) {
-    const color = TIER_COLORS[tier]
-
-    // Re-capture le bitmap brievement a l'apparition / au changement d'etat,
-    // puis on coupe (perf + anti-flicker).
+function RestaurantMarkerInner({ restaurant, selected, spec, imageUri, onPress }: RestaurantMarkerProps) {
+    // Pour les épingles dessinées en vue (iOS, secours Android) : on re-capture
+    // brièvement à l'apparition / au changement d'état, puis on coupe.
     const [tracks, setTracks] = useState(true)
     useEffect(() => {
         setTracks(true)
-        const timer = setTimeout(() => setTracks(false), 600)
+        const timer = setTimeout(() => setTracks(false), 700)
         return () => clearTimeout(timer)
-    }, [selected, color])
+    }, [spec.key, imageUri])
 
+    const common = {
+        coordinate: { latitude: restaurant.latitude, longitude: restaurant.longitude },
+        onPress: (e: { stopPropagation?: () => void }) => {
+            e.stopPropagation?.()
+            onPress(restaurant)
+        },
+        zIndex: selected ? 10 : 1,
+    }
+
+    if (Platform.OS === "android") {
+        // Image pas encore prête : on n'affiche rien plutôt qu'une épingle rouge Google
+        if (imageUri === undefined) return null
+
+        if (imageUri) {
+            return (
+                <Marker
+                    {...common}
+                    image={{ uri: imageUri }}
+                    // La pointe de la bulle est posée sur les coordonnées GPS
+                    anchor={{ x: 0.5, y: 1 }}
+                    tracksViewChanges={false}
+                />
+            )
+        }
+
+        const tier = selected ? { bg: palette.tomato, border: palette.white } : TIER_STYLES[spec.tier]
+        return (
+            <Marker {...common} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={tracks}>
+                <View collapsable={false} style={[styles.fallbackBox, { width: FALLBACK_BOX, height: FALLBACK_BOX }]}>
+                    <View style={[styles.fallbackDot, { backgroundColor: tier.bg, borderColor: tier.border }]} />
+                </View>
+            </Marker>
+        )
+    }
+
+    // iOS : les vues personnalisées s'affichent en entier, on dessine directement
     return (
-        <Marker
-            coordinate={{
-                latitude: restaurant.latitude,
-                longitude: restaurant.longitude,
-            }}
-            onPress={(e) => {
-                e.stopPropagation?.()
-                onPress(restaurant)
-            }}
-            // Point centre exactement sur les coords GPS
-            anchor={{ x: 0.5, y: 0.5 }}
-            tracksViewChanges={tracks}
-        >
+        <Marker {...common} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={tracks}>
             <View collapsable={false} style={styles.box}>
-                <Svg width={BOX} height={BOX} viewBox="0 0 36 36">
-                    {/* Halo de selection */}
-                    {selected && <Circle cx={18} cy={18} r={16} fill={color} fillOpacity={0.2} />}
-
-                    {/* Anneau blanc */}
-                    <Circle
-                        cx={18}
-                        cy={18}
-                        r={selected ? 10.5 : 9}
-                        fill="#FFFFFF"
-                        stroke={selected ? color : "rgba(0,0,0,0.15)"}
-                        strokeWidth={selected ? 2 : 1}
-                    />
-
-                    {/* Point colore */}
-                    <Circle cx={18} cy={18} r={selected ? 7 : 6} fill={color} />
-                </Svg>
+                <MarkerArt spec={spec} />
             </View>
         </Marker>
     )
@@ -83,10 +82,19 @@ export const RestaurantMarker = memo(RestaurantMarkerInner)
 
 const styles = StyleSheet.create({
     box: {
-        width: BOX,
-        height: BOX,
+        width: MARKER_W,
+        height: MARKER_H,
+        backgroundColor: "transparent",
+    },
+    fallbackBox: {
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: "transparent",
+    },
+    fallbackDot: {
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        borderWidth: 2.5,
     },
 })

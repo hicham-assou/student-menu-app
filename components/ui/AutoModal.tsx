@@ -1,9 +1,8 @@
-import {Modal, StyleSheet, Text, View} from 'react-native'
-import {Ionicons} from '@expo/vector-icons'
-import {useRouter} from 'expo-router'
-import {useColorScheme} from "@/components/useColorScheme.web";
-import {Colors} from '@/constants/Colors'
-import {Button} from './Button'
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native"
+import { Ionicons } from "@expo/vector-icons"
+import { useRouter } from "expo-router"
+import { fonts, palette, radius } from "@/constants/theme"
+import { Button } from "./Button"
 
 interface AuthModalProps {
     visible: boolean
@@ -11,59 +10,36 @@ interface AuthModalProps {
     message?: string
 }
 
-export function AuthModal({visible, onClose, message}: AuthModalProps) {
-    const colorScheme = useColorScheme() ?? 'light'
-    const colors = Colors[colorScheme]
+export function AuthModal({ visible, onClose, message }: AuthModalProps) {
     const router = useRouter()
 
     const handleLogin = () => {
         onClose()
-        router.push('/auth/login')
+        router.push("/auth/login")
     }
 
     const handleSignup = () => {
         onClose()
-        router.push('/auth/signup')
+        router.push("/auth/signup")
     }
 
     return (
-        <Modal
-            visible={visible}
-            transparent
-            animationType="fade"
-            onRequestClose={onClose}
-        >
+        <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
             <View style={styles.overlay}>
-                <View style={[styles.modal, {backgroundColor: colors.background}]}>
-                    <Ionicons name="lock-closed" size={48} color={colors.primary}/>
+                <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fermer" />
+                <View style={styles.modal}>
+                    <View style={styles.icon}>
+                        <Ionicons name="lock-closed" size={30} color={palette.ink} />
+                    </View>
 
-                    <Text style={[styles.title, {color: colors.text}]}>
-                        Connexion requise
-                    </Text>
+                    <Text style={styles.title}>Connexion requise</Text>
+                    <Text style={styles.message}>{message || "Connecte-toi pour accéder à cette fonctionnalité."}</Text>
 
-                    <Text style={[styles.message, {color: colors.textSecondary}]}>
-                        {message || 'Connecte-toi pour acceder a cette fonctionnalite'}
-                    </Text>
-
-                    <Button
-                        title="Se connecter"
-                        onPress={handleLogin}
-                        style={styles.button}
-                    />
-
-                    <Button
-                        title="Creer un compte"
-                        onPress={handleSignup}
-                        variant="outline"
-                        style={styles.button}
-                    />
-
-                    <Button
-                        title="Annuler"
-                        onPress={onClose}
-                        variant="secondary"
-                        style={styles.button}
-                    />
+                    <View style={styles.buttons}>
+                        <Button title="Se connecter" onPress={handleLogin} />
+                        <Button title="Créer un compte" onPress={handleSignup} variant="outline" />
+                        <Button title="Plus tard" onPress={onClose} variant="ghost" size="sm" />
+                    </View>
                 </View>
             </View>
         </Modal>
@@ -73,31 +49,46 @@ export function AuthModal({visible, onClose, message}: AuthModalProps) {
 const styles = StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        justifyContent: 'center',
-        alignItems: 'center',
+        backgroundColor: palette.inkOverlay,
+        justifyContent: "center",
+        alignItems: "center",
         padding: 20,
     },
     modal: {
-        width: '100%',
+        width: "100%",
         maxWidth: 400,
-        borderRadius: 16,
+        borderRadius: radius.sheet,
         padding: 24,
-        alignItems: 'center',
+        alignItems: "center",
+        backgroundColor: palette.white,
+    },
+    icon: {
+        width: 64,
+        height: 64,
+        borderRadius: 20,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
+        justifyContent: "center",
+        transform: [{ rotate: "-6deg" }],
     },
     title: {
-        fontSize: 20,
-        fontWeight: '600',
+        fontFamily: fonts.display,
+        fontSize: 24,
+        letterSpacing: -0.5,
+        color: palette.ink,
         marginTop: 16,
-        marginBottom: 8,
+        marginBottom: 6,
     },
     message: {
-        fontSize: 14,
-        textAlign: 'center',
-        marginBottom: 24,
+        fontFamily: fonts.regular,
+        fontSize: 15,
+        lineHeight: 22,
+        color: palette.muted,
+        textAlign: "center",
+        marginBottom: 20,
     },
-    button: {
-        width: '100%',
-        marginBottom: 12,
+    buttons: {
+        alignSelf: "stretch",
+        gap: 10,
     },
 })

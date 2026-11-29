@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react"
 import {
-    ActivityIndicator,
     FlatList,
-    Image,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -13,21 +11,34 @@ import {
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
-import { Colors } from "@/constants/Colors"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { useRestaurants } from "@/hooks/useRestaurant"
 import { useUserLocation } from "@/hooks/useUserLocation"
+import { useAuth } from "@/contexts/AuthContext"
 import { RestaurantCard } from "@/components/restaurant/RestaurantCard"
 import { RestaurantCardSkeleton } from "@/components/restaurant/RestaurantCardSkeleton"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 import { CategoryRegimeModal } from "@/components/discovery/CategoryRegimeModal"
+import { CategoryIcon } from "@/components/ui/CategoryArt"
+import { Chip, InitialsAvatar, RoundButton } from "@/components/ui/kit"
+import { CATEGORIES } from "@/constants/discovery"
+import { fonts, palette, radius, TAB_BAR_SPACE, type } from "@/constants/theme"
+import { FEATURES } from "@/constants/features"
 import { isOpenNow } from "@/lib/hours"
 import { minMenuPrice } from "@/lib/price"
 import { calculateDistance } from "@/lib/utils"
+import type { Restaurant } from "@/types"
+
+interface Enriched {
+    restaurant: Restaurant
+    minPrice: number
+    distance: number | null
+    open: boolean
+}
 
 export default function HomeScreen() {
-    const colors = Colors.light
     const router = useRouter()
+    const { user, profile } = useAuth()
     const [search, setSearch] = useState("")
     const [priceSort, setPriceSort] = useState<"asc" | "desc" | null>(null)
     const [distanceSort, setDistanceSort] = useState(false)
@@ -39,6 +50,8 @@ export default function HomeScreen() {
 
     const { restaurants, loading, error, refresh, toggleFavorite, isFavorite } = useRestaurants()
     const { location, requestLocation } = useUserLocation({ autoRequest: false })
+
+    const firstName = (profile?.full_name || "").trim().split(/\s+/)[0]
 
     const togglePriceSort = () => {
         setDistanceSort(false)
@@ -68,36 +81,43 @@ export default function HomeScreen() {
         }
     }
 
+    const toggleQuickCategory = (id: string | null) => {
+        if (id === null) {
+            setFilterCategories([])
+            return
+        }
+        setFilterCategories((prev) => (prev.length === 1 && prev[0] === id ? [] : [id]))
+    }
+
     // Enrichissement (prix, distance, statut ouvert)
-    const enriched = useMemo(() => {
+    const enriched = useMemo<Enriched[]>(() => {
         return restaurants.map((r) => ({
             restaurant: r,
             minPrice: minMenuPrice(r.student_menu) ?? Number.POSITIVE_INFINITY,
-            distance: location
-                ? calculateDistance(location.latitude, location.longitude, r.latitude, r.longitude)
-                : null,
+            distance: location ? calculateDistance(location.latitude, location.longitude, r.latitude, r.longitude) : null,
             open: isOpenNow(r.hours),
         }))
     }, [restaurants, location])
 
-    // Filtrage
-    const filtered = useMemo(() => {
+    const matches = (item: Enriched, cats: string[], tags: string[]) => {
+        const r = item.restaurant
         const q = search.trim().toLowerCase()
-        return enriched.filter(({ restaurant: r, open }) => {
-            if (q) {
-                const haystack = `${r.name} ${r.city ?? ""} ${r.address ?? ""}`.toLowerCase()
-                if (!haystack.includes(q)) return false
-            }
-            if (
-                filterCategories.length > 0 &&
-                !(r.categories || []).some((c) => filterCategories.includes(c))
-            )
-                return false
-            if (filterTags.length > 0 && !filterTags.every((t) => (r.tags || []).includes(t))) return false
-            if (openNow && !open) return false
-            return true
-        })
-    }, [enriched, search, filterCategories, filterTags, openNow])
+        if (q) {
+            const haystack = `${r.name} ${r.city ?? ""} ${r.address ?? ""}`.toLowerCase()
+            if (!haystack.includes(q)) return false
+        }
+        if (cats.length > 0 && !(r.categories || []).some((c) => cats.includes(c))) return false
+        if (tags.length > 0 && !tags.every((t) => (r.tags || []).includes(t))) return false
+        if (openNow && !item.open) return false
+        return true
+    }
+
+    // Filtrage
+    const filtered = useMemo(
+        () => enriched.filter((item) => matches(item, filterCategories, filterTags)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [enriched, search, filterCategories, filterTags, openNow],
+    )
 
     // Tri
     const sorted = useMemo(() => {
@@ -105,159 +125,218 @@ export default function HomeScreen() {
         if (distanceSort && location) {
             arr.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
         } else if (priceSort) {
-            arr.sort((a, b) =>
-                priceSort === "asc" ? a.minPrice - b.minPrice : b.minPrice - a.minPrice,
-            )
+            arr.sort((a, b) => (priceSort === "asc" ? a.minPrice - b.minPrice : b.minPrice - a.minPrice))
         }
         return arr
     }, [filtered, distanceSort, priceSort, location])
 
     const activeFilterCount = filterCategories.length + filterTags.length
     const hasActiveFilter = !!search || activeFilterCount > 0 || openNow || distanceSort
+    const openCount = sorted.filter((s) => s.open).length
 
-    return (
-        <SafeAreaView style={styles.container}>
-            {/* Header */}
-            <View style={styles.header}>
-                <Image source={require("@/assets/images/logo.png")} style={styles.logo} resizeMode="contain" />
-                <View style={styles.headerText}>
-                    <Text style={styles.brandTitle}>Stud'Table</Text>
-                    <Text style={styles.subtitle}>Le menu étudiant près de toi</Text>
+    const listTitle = distanceSort ? "Près de toi" : priceSort ? "Les petits prix" : "Tous les restos"
+    const listSubtitle = loading && restaurants.length === 0
+        ? "Chargement…"
+        : `${sorted.length} resto${sorted.length > 1 ? "s" : ""}${openCount > 0 ? ` · ${openCount} ouvert${openCount > 1 ? "s" : ""}` : ""}`
+
+    const header = (
+        <View style={styles.headerWrap}>
+            {/* Barre du haut */}
+            <View style={styles.topRow}>
+                <Text style={styles.wordmark}>
+                    stud<Text style={{ color: palette.tomato }}>'</Text>table
+                </Text>
+                <View style={styles.topActions}>
+                    {FEATURES.notifications && (
+                        <RoundButton
+                            icon="notifications-outline"
+                            label="Notifications"
+                            onPress={() => router.push(user ? "/profile/notifications" : "/auth/login")}
+                        />
+                    )}
+                    <TouchableOpacity
+                        onPress={() => router.push("/(tabs)/profile")}
+                        accessibilityRole="button"
+                        accessibilityLabel="Mon profil"
+                        activeOpacity={0.85}
+                    >
+                        {user ? (
+                            <InitialsAvatar
+                                name={profile?.full_name || user.email}
+                                uri={profile?.avatar_url}
+                                size={44}
+                                bg={palette.ink}
+                                fg={palette.mustard}
+                            />
+                        ) : (
+                            <View style={styles.avatarGuest}>
+                                <Ionicons name="person-outline" size={20} color={palette.mustard} />
+                            </View>
+                        )}
+                    </TouchableOpacity>
                 </View>
             </View>
 
-            {/* Search + price sort */}
+            {/* Accroche */}
+            <View style={{ gap: 6 }}>
+                <Text style={styles.greeting}>{firstName ? `Salut ${firstName},` : "Salut,"}</Text>
+                <Text style={type.hero}>Bien manger,</Text>
+                <View style={styles.highlight}>
+                    <Text style={type.hero}>petit budget.</Text>
+                </View>
+            </View>
+
+            {/* Recherche + filtres */}
             <View style={styles.searchRow}>
                 <View style={styles.searchContainer}>
-                    <Ionicons name="search" size={17} color="#94A3B8" />
+                    <Ionicons name="search" size={20} color={palette.muted} />
                     <TextInput
-                        placeholder="Restaurant ou ville..."
-                        placeholderTextColor="#94A3B8"
+                        placeholder="Resto, quartier, ville…"
+                        placeholderTextColor={palette.muted}
                         value={search}
                         onChangeText={setSearch}
-                        style={[styles.searchInput, { color: colors.text }]}
+                        style={styles.searchInput}
                         returnKeyType="search"
+                        accessibilityLabel="Rechercher un resto"
                     />
                     {search.length > 0 && (
-                        <TouchableOpacity onPress={() => setSearch("")} hitSlop={10}>
-                            <Ionicons name="close-circle" size={17} color="#CBD5E1" />
+                        <TouchableOpacity onPress={() => setSearch("")} hitSlop={10} accessibilityLabel="Effacer la recherche">
+                            <Ionicons name="close-circle" size={18} color={palette.closedDot} />
                         </TouchableOpacity>
                     )}
                 </View>
-
                 <TouchableOpacity
-                    style={[styles.sortButton, priceSort && { backgroundColor: colors.primary }]}
-                    onPress={togglePriceSort}
-                    activeOpacity={0.8}
-                    accessibilityLabel="Trier par prix"
+                    style={styles.filterBtn}
+                    onPress={() => setShowFilters(true)}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={activeFilterCount > 0 ? `Filtres, ${activeFilterCount} actifs` : "Filtres"}
                 >
-                    <Text style={[styles.sortButtonText, { color: priceSort ? "#FFFFFF" : colors.text }]}>€</Text>
-                    <Ionicons
-                        name={priceSort === "asc" ? "arrow-up" : priceSort === "desc" ? "arrow-down" : "swap-vertical"}
-                        size={13}
-                        color={priceSort ? "#FFFFFF" : "#64748B"}
-                    />
+                    <Ionicons name="options-outline" size={22} color={palette.white} />
+                    {activeFilterCount > 0 && (
+                        <View style={styles.filterBadge}>
+                            <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+                        </View>
+                    )}
                 </TouchableOpacity>
             </View>
 
-            {/* Barre de filtres */}
-            <View style={styles.filterWrap}>
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.filterRow}
-                >
-                    <Chip
-                        active={distanceSort}
-                        onPress={toggleDistanceSort}
-                        icon="navigate"
-                        label={locating ? "Localisation…" : "Près de moi"}
-                        loading={locating}
+            {/* Tris rapides */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow} style={styles.bleed}>
+                <Chip label="Ouvert maintenant" dot active={openNow} onPress={() => setOpenNow((v) => !v)} />
+                <Chip
+                    label={priceSort === "desc" ? "Le plus cher" : "Le moins cher"}
+                    icon={priceSort === "desc" ? "arrow-up" : "arrow-down"}
+                    active={priceSort !== null}
+                    onPress={togglePriceSort}
+                />
+                <Chip
+                    label={locating ? "Localisation…" : "Près de moi"}
+                    icon="navigate-outline"
+                    active={distanceSort}
+                    loading={locating}
+                    onPress={toggleDistanceSort}
+                />
+            </ScrollView>
+
+            {/* Catégories */}
+            <View style={{ gap: 12 }}>
+                <Text style={type.subTitle}>Envie de quoi ?</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow} style={styles.bleed}>
+                    <CategoryTile
+                        label="Tout"
+                        active={filterCategories.length === 0}
+                        onPress={() => toggleQuickCategory(null)}
                     />
-                    <Chip active={openNow} onPress={() => setOpenNow((v) => !v)} icon="time" label="Ouvert" />
-                    <TouchableOpacity
-                        onPress={() => setShowFilters(true)}
-                        activeOpacity={0.8}
-                        style={[styles.chip, styles.chipIcon, activeFilterCount > 0 && styles.chipActive]}
-                    >
-                        <Ionicons
-                            name="options-outline"
-                            size={15}
-                            color={activeFilterCount > 0 ? "#FFFFFF" : "#F97316"}
+                    {CATEGORIES.map((c) => (
+                        <CategoryTile
+                            key={c.id}
+                            id={c.id}
+                            label={c.label}
+                            active={filterCategories.includes(c.id)}
+                            onPress={() => toggleQuickCategory(c.id)}
                         />
-                        <Text style={[styles.chipText, activeFilterCount > 0 && styles.chipTextActive]}>
-                            {activeFilterCount > 0 ? `Filtres (${activeFilterCount})` : "Filtres"}
-                        </Text>
-                    </TouchableOpacity>
+                    ))}
                 </ScrollView>
             </View>
 
-            {hasActiveFilter && (
-                <View style={styles.resultsContainer}>
-                    <Text style={[styles.resultsText, { color: colors.textSecondary }]}>
-                        {sorted.length} résultat{sorted.length > 1 ? "s" : ""}
-                    </Text>
+            {/* Titre de la liste */}
+            <View style={styles.listHead}>
+                <View style={{ flex: 1 }}>
+                    <Text style={type.section}>{listTitle}</Text>
+                    <Text style={[type.meta, { marginTop: 2 }]}>{listSubtitle}</Text>
                 </View>
-            )}
+                <TouchableOpacity
+                    onPress={() => router.push("/(tabs)/map")}
+                    style={styles.mapLink}
+                    accessibilityRole="link"
+                >
+                    <Ionicons name="map-outline" size={16} color={palette.ink} />
+                    <Text style={styles.mapLinkText}>Voir la carte</Text>
+                </TouchableOpacity>
+            </View>
 
             {error && (
                 <View style={styles.errorContainer}>
                     <Text style={styles.errorText}>{error}</Text>
                 </View>
             )}
+        </View>
+    )
 
+    return (
+        <SafeAreaView style={styles.container} edges={["top"]}>
             <FlatList
                 data={sorted}
                 keyExtractor={(item) => item.restaurant.id}
+                ListHeaderComponent={header}
                 renderItem={({ item }) => (
                     <RestaurantCard
                         restaurant={item.restaurant}
+                        distance={item.distance}
                         isFavorite={isFavorite(item.restaurant.id)}
-                        onToggleFavorite={() => toggleFavorite(item.restaurant.id)}
+                        onToggleFavorite={() => {
+                            if (!user) {
+                                router.push("/auth/login")
+                                return
+                            }
+                            toggleFavorite(item.restaurant.id)
+                        }}
                     />
                 )}
+                ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
                 contentContainerStyle={styles.list}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
                 refreshControl={
-                    <RefreshControl
-                        refreshing={loading}
-                        onRefresh={refresh}
-                        tintColor={colors.primary}
-                        colors={[colors.primary]}
-                    />
+                    <RefreshControl refreshing={loading} onRefresh={refresh} tintColor={palette.ink} colors={[palette.ink]} />
                 }
                 ListFooterComponent={
                     sorted.length > 0 ? (
-                        <TouchableOpacity
-                            style={styles.suggestBtn}
-                            onPress={() => router.push("/suggest")}
-                            activeOpacity={0.8}
-                        >
-                            <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+                        <TouchableOpacity style={styles.suggestBtn} onPress={() => router.push("/suggest")} activeOpacity={0.8}>
+                            <Ionicons name="add-circle-outline" size={18} color={palette.ink} />
                             <Text style={styles.suggestText}>Un resto manque ? Suggère-le</Text>
                         </TouchableOpacity>
                     ) : null
                 }
                 ListEmptyComponent={
                     loading ? (
-                        <View style={styles.skeletonWrap}>
+                        <View style={{ gap: 16 }}>
                             {[0, 1, 2].map((i) => (
                                 <RestaurantCardSkeleton key={i} />
                             ))}
                         </View>
                     ) : (
                         <View style={styles.emptyContainer}>
-                            <Ionicons name="restaurant-outline" size={64} color={colors.textSecondary} />
-                            <Text style={[styles.emptyText, { color: colors.text }]}>Aucun restaurant trouvé</Text>
-                            <Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>
-                                {hasActiveFilter ? "Essaie d'élargir tes filtres" : ""}
+                            <View style={styles.emptyIcon}>
+                                <Ionicons name="restaurant-outline" size={34} color={palette.ink} />
+                            </View>
+                            <Text style={[type.cardTitle, { textAlign: "center" }]}>Aucun resto trouvé</Text>
+                            <Text style={[type.meta, { textAlign: "center", fontSize: 14 }]}>
+                                {hasActiveFilter ? "Essaie d'élargir tes filtres." : "Reviens bientôt, de nouveaux restos arrivent."}
                             </Text>
-                            <TouchableOpacity
-                                style={styles.suggestBtnEmpty}
-                                onPress={() => router.push("/suggest")}
-                                activeOpacity={0.8}
-                            >
-                                <Ionicons name="add-circle-outline" size={18} color="#FFFFFF" />
+                            <TouchableOpacity style={styles.suggestBtnEmpty} onPress={() => router.push("/suggest")} activeOpacity={0.85}>
+                                <Ionicons name="add" size={18} color={palette.white} />
                                 <Text style={styles.suggestTextEmpty}>Suggérer un resto</Text>
                             </TouchableOpacity>
                         </View>
@@ -270,6 +349,7 @@ export default function HomeScreen() {
                 initialCategories={filterCategories}
                 initialTags={filterTags}
                 onClose={() => setShowFilters(false)}
+                countFor={(c, t) => enriched.filter((item) => matches(item, c, t)).length}
                 onApply={(c, t) => {
                     setFilterCategories(c)
                     setFilterTags(t)
@@ -279,32 +359,32 @@ export default function HomeScreen() {
     )
 }
 
-function Chip({
+function CategoryTile({
+    id,
+    label,
     active,
     onPress,
-    icon,
-    label,
-    loading,
 }: {
+    id?: string
+    label: string
     active: boolean
     onPress: () => void
-    icon: keyof typeof Ionicons.glyphMap
-    label: string
-    loading?: boolean
 }) {
     return (
         <TouchableOpacity
             onPress={onPress}
-            disabled={loading}
+            style={styles.catTile}
             activeOpacity={0.8}
-            style={[styles.chip, styles.chipIcon, active && styles.chipActive]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={label}
         >
-            {loading ? (
-                <ActivityIndicator size="small" color="#F97316" />
-            ) : (
-                <Ionicons name={icon} size={14} color={active ? "#FFFFFF" : "#F97316"} />
-            )}
-            <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+            <View style={[styles.catIcon, active ? styles.catIconActive : styles.catIconIdle]}>
+                <CategoryIcon category={id ?? "other"} size={36} color={palette.ink} />
+            </View>
+            <Text style={styles.catLabel} numberOfLines={1}>
+                {label}
+            </Text>
         </TouchableOpacity>
     )
 }
@@ -312,155 +392,168 @@ function Chip({
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#FAFAF9",
-    },
-    header: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        paddingHorizontal: 20,
-        paddingTop: 4,
-        paddingBottom: 14,
-    },
-    logo: {
-        width: 38,
-        height: 38,
-    },
-    headerText: {
-        flex: 1,
-    },
-    brandTitle: {
-        fontSize: 22,
-        fontWeight: "800",
-        color: "#1C1917",
-        letterSpacing: -0.5,
-    },
-    subtitle: {
-        fontSize: 12.5,
-        fontWeight: "500",
-        color: "#78716C",
-        marginTop: 1,
-    },
-    searchRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        marginHorizontal: 20,
-        marginBottom: 12,
-        gap: 8,
-    },
-    searchContainer: {
-        flex: 1,
-        height: 46,
-        flexDirection: "row",
-        alignItems: "center",
-        paddingHorizontal: 14,
-        borderRadius: 16,
-        gap: 8,
-        backgroundColor: "#FFFFFF",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 2,
-    },
-    searchInput: {
-        flex: 1,
-        fontSize: 14.5,
-        padding: 0,
-        includeFontPadding: false,
-    },
-    sortButton: {
-        height: 46,
-        minWidth: 56,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 12,
-        borderRadius: 16,
-        gap: 3,
-        backgroundColor: "#FFFFFF",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 2,
-    },
-    sortButtonText: {
-        fontSize: 15,
-        fontWeight: "800",
-    },
-    filterWrap: {
-        marginBottom: 8,
-    },
-    filterRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        paddingHorizontal: 20,
-    },
-    chip: {
-        paddingHorizontal: 13,
-        paddingVertical: 8,
-        borderRadius: 20,
-        backgroundColor: "#FFFFFF",
-        borderWidth: 1.5,
-        borderColor: "transparent",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-        elevation: 1,
-    },
-    chipIcon: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-    },
-    chipActive: {
-        backgroundColor: "#F97316",
-        borderColor: "#F97316",
-    },
-    chipText: {
-        fontSize: 13,
-        fontWeight: "700",
-        color: "#1C1917",
-    },
-    chipTextActive: {
-        color: "#FFFFFF",
-    },
-    divider: {
-        width: 1,
-        height: 24,
-        backgroundColor: "#ECE7E1",
-        marginHorizontal: 2,
-    },
-    resultsContainer: {
-        paddingHorizontal: 20,
-        marginBottom: 8,
-    },
-    resultsText: {
-        fontSize: 13,
-        fontWeight: "500",
+        backgroundColor: palette.paper,
     },
     list: {
         paddingHorizontal: 16,
-        paddingBottom: 110,
-        gap: 14,
+        paddingBottom: TAB_BAR_SPACE,
     },
-    skeletonWrap: {
-        gap: 14,
+    headerWrap: {
+        paddingTop: 8,
+        gap: 20,
+        marginBottom: 16,
+    },
+    bleed: {
+        marginHorizontal: -16,
+    },
+    topRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    wordmark: {
+        fontFamily: fonts.display,
+        fontSize: 24,
+        letterSpacing: -1,
+        color: palette.ink,
+    },
+    topActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    avatarGuest: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: palette.ink,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    greeting: {
+        fontFamily: fonts.regular,
+        fontSize: 15,
+        color: palette.muted,
+    },
+    highlight: {
+        alignSelf: "flex-start",
+        backgroundColor: palette.mustard,
+        borderRadius: 10,
+        paddingHorizontal: 8,
+        paddingBottom: 2,
+        marginTop: 2,
+        transform: [{ rotate: "-1.5deg" }],
+    },
+    searchRow: {
+        flexDirection: "row",
+        gap: 10,
+    },
+    searchContainer: {
+        flex: 1,
+        height: 52,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingHorizontal: 14,
+        borderRadius: radius.lg,
+        backgroundColor: palette.white,
+        borderWidth: 1,
+        borderColor: palette.line,
+    },
+    searchInput: {
+        flex: 1,
+        fontFamily: fonts.medium,
+        fontSize: 15,
+        color: palette.ink,
+        padding: 0,
+    },
+    filterBtn: {
+        width: 52,
+        height: 52,
+        borderRadius: radius.lg,
+        backgroundColor: palette.ink,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    filterBadge: {
+        position: "absolute",
+        top: -5,
+        right: -5,
+        minWidth: 20,
+        height: 20,
+        paddingHorizontal: 5,
+        borderRadius: 10,
+        backgroundColor: palette.tomato,
+        borderWidth: 2,
+        borderColor: palette.paper,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    filterBadgeText: {
+        fontFamily: fonts.bold,
+        fontSize: 11,
+        color: palette.white,
+    },
+    chipsRow: {
+        gap: 8,
+        paddingHorizontal: 16,
+        marginTop: -6,
+    },
+    catRow: {
+        gap: 10,
+        paddingHorizontal: 16,
+    },
+    catTile: {
+        width: 64,
+        alignItems: "center",
+        gap: 6,
+    },
+    catIcon: {
+        width: 60,
+        height: 60,
+        borderRadius: 20,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    catIconIdle: {
+        backgroundColor: palette.white,
+        borderWidth: 1,
+        borderColor: palette.line,
+    },
+    catIconActive: {
+        backgroundColor: palette.mustard,
+    },
+    catLabel: {
+        fontFamily: fonts.semibold,
+        fontSize: 12,
+        color: palette.ink,
+    },
+    listHead: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        gap: 12,
+    },
+    mapLink: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingVertical: 8,
+    },
+    mapLinkText: {
+        fontFamily: fonts.semibold,
+        fontSize: 14,
+        color: palette.ink,
+        textDecorationLine: "underline",
     },
     errorContainer: {
-        backgroundColor: "#FEE2E2",
-        marginHorizontal: 20,
+        backgroundColor: palette.tomatoSoft,
         padding: 12,
-        borderRadius: 10,
-        marginBottom: 12,
+        borderRadius: radius.md,
     },
     errorText: {
-        color: "#DC2626",
+        fontFamily: fonts.medium,
+        color: palette.tomatoDark,
         textAlign: "center",
-        fontWeight: "500",
         fontSize: 14,
     },
     suggestBtn: {
@@ -468,42 +561,44 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        paddingVertical: 16,
-        marginTop: 14,
+        paddingVertical: 18,
+        marginTop: 8,
     },
     suggestText: {
+        fontFamily: fonts.semibold,
         fontSize: 14,
-        fontWeight: "700",
-        color: "#F97316",
+        color: palette.ink,
+        textDecorationLine: "underline",
     },
     emptyContainer: {
         alignItems: "center",
-        paddingTop: 60,
+        paddingTop: 30,
         gap: 10,
-        paddingHorizontal: 40,
+        paddingHorizontal: 30,
     },
-    emptyText: {
-        fontSize: 17,
-        fontWeight: "600",
-        textAlign: "center",
-    },
-    emptySubtext: {
-        fontSize: 14,
-        textAlign: "center",
+    emptyIcon: {
+        width: 72,
+        height: 72,
+        borderRadius: 24,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
+        justifyContent: "center",
+        transform: [{ rotate: "-6deg" }],
+        marginBottom: 6,
     },
     suggestBtnEmpty: {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        backgroundColor: "#F97316",
+        backgroundColor: palette.ink,
         paddingHorizontal: 18,
-        paddingVertical: 12,
-        borderRadius: 14,
-        marginTop: 10,
+        height: 48,
+        borderRadius: radius.md,
+        marginTop: 8,
     },
     suggestTextEmpty: {
-        color: "#FFFFFF",
-        fontSize: 14.5,
-        fontWeight: "700",
+        fontFamily: fonts.semibold,
+        color: palette.white,
+        fontSize: 15,
     },
 })

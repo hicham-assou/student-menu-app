@@ -1,39 +1,72 @@
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, type ViewStyle } from "react-native"
-import { Colors } from "@/constants/Colors"
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native"
+import { Ionicons } from "@expo/vector-icons"
+import { fonts, palette, radius } from "@/constants/theme"
+
+type Variant = "primary" | "secondary" | "outline" | "mustard" | "ghost" | "danger"
 
 interface ButtonProps {
     title: string
     onPress: () => void
-    variant?: "primary" | "secondary" | "outline"
+    variant?: Variant
     loading?: boolean
     disabled?: boolean
-    style?: ViewStyle
+    icon?: keyof typeof Ionicons.glyphMap
+    iconRight?: keyof typeof Ionicons.glyphMap
+    size?: "md" | "sm"
+    style?: StyleProp<ViewStyle>
 }
 
-export function Button({ title, onPress, variant = "primary", loading = false, disabled = false, style }: ButtonProps) {
-    const colors = Colors.light
-    const isPrimary = variant === "primary"
+const VARIANTS: Record<Variant, { bg: string; fg: string; border?: string }> = {
+    primary: { bg: palette.ink, fg: palette.white },
+    secondary: { bg: palette.white, fg: palette.ink, border: palette.ink },
+    outline: { bg: palette.white, fg: palette.ink, border: palette.ink },
+    mustard: { bg: palette.mustard, fg: palette.ink },
+    ghost: { bg: "transparent", fg: palette.ink },
+    danger: { bg: "transparent", fg: palette.tomatoDark },
+}
 
+/** Bouton du design « Étiquette » : encre par défaut, contour encre en secondaire. */
+export function Button({
+    title,
+    onPress,
+    variant = "primary",
+    loading = false,
+    disabled = false,
+    icon,
+    iconRight,
+    size = "md",
+    style,
+}: ButtonProps) {
+    const v = VARIANTS[variant]
+    const height = size === "sm" ? 44 : 56
     return (
         <TouchableOpacity
             onPress={onPress}
             disabled={disabled || loading}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: disabled || loading, busy: loading }}
             style={[
                 styles.button,
-                isPrimary
-                    ? { backgroundColor: colors.primary }
-                    : { backgroundColor: "#FFFFFF", borderWidth: 1.5, borderColor: colors.border },
+                {
+                    height,
+                    backgroundColor: v.bg,
+                    borderWidth: v.border ? 1.5 : 0,
+                    borderColor: v.border,
+                    borderRadius: size === "sm" ? radius.md : radius.lg,
+                },
                 (disabled || loading) && styles.disabled,
                 style,
             ]}
             activeOpacity={0.85}
         >
             {loading ? (
-                <ActivityIndicator color={isPrimary ? "#FFFFFF" : colors.primary} />
+                <ActivityIndicator color={v.fg} />
             ) : (
-                <Text style={[styles.text, { color: isPrimary ? "#FFFFFF" : colors.text }]}>
-                    {title}
-                </Text>
+                <View style={styles.row}>
+                    {icon ? <Ionicons name={icon} size={size === "sm" ? 16 : 18} color={v.fg} /> : null}
+                    <Text style={[styles.text, { color: v.fg, fontSize: size === "sm" ? 14 : 16 }]}>{title}</Text>
+                    {iconRight ? <Ionicons name={iconRight} size={18} color={v.fg} /> : null}
+                </View>
             )}
         </TouchableOpacity>
     )
@@ -41,18 +74,19 @@ export function Button({ title, onPress, variant = "primary", loading = false, d
 
 const styles = StyleSheet.create({
     button: {
-        paddingVertical: 14,
-        paddingHorizontal: 24,
-        borderRadius: 16,
+        paddingHorizontal: 18,
         alignItems: "center",
         justifyContent: "center",
-        minHeight: 52,
+    },
+    row: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
     },
     disabled: {
         opacity: 0.5,
     },
     text: {
-        fontSize: 16,
-        fontWeight: "700",
+        fontFamily: fonts.semibold,
     },
 })

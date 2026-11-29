@@ -1,22 +1,25 @@
 import { StyleSheet, Text, View } from "react-native"
+import { fonts, palette, radius, shadow } from "@/constants/theme"
+import { TIER_STYLES } from "@/components/map/RestaurantMarker"
+
+const ITEMS = [
+    { tier: "low" as const, label: "moins de 7 €" },
+    { tier: "mid" as const, label: "7 à 10 €" },
+    { tier: "high" as const, label: "10 € +" },
+]
 
 export function PriceLegend() {
     return (
-        <View style={styles.container}>
-            <View style={styles.item}>
-                <View style={[styles.dot, { backgroundColor: "#10B981" }]} />
-                <Text style={styles.text}>{"< 7€"}</Text>
-            </View>
-            <View style={styles.sep} />
-            <View style={styles.item}>
-                <View style={[styles.dot, { backgroundColor: "#F59E0B" }]} />
-                <Text style={styles.text}>7-10€</Text>
-            </View>
-            <View style={styles.sep} />
-            <View style={styles.item}>
-                <View style={[styles.dot, { backgroundColor: "#EF4444" }]} />
-                <Text style={styles.text}>{"> 10€"}</Text>
-            </View>
+        <View style={[styles.container, shadow.soft]}>
+            {ITEMS.map((it) => {
+                const s = TIER_STYLES[it.tier]
+                return (
+                    <View key={it.tier} style={styles.item}>
+                        <View style={[styles.swatch, { backgroundColor: s.bg, borderColor: s.border }]} />
+                        <Text style={styles.text}>{it.label}</Text>
+                    </View>
+                )
+            })}
         </View>
     )
 }
@@ -25,35 +28,26 @@ const styles = StyleSheet.create({
     container: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        paddingHorizontal: 14,
-        paddingVertical: 9,
-        borderRadius: 22,
-        backgroundColor: "rgba(255,255,255,0.96)",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.1,
-        shadowRadius: 10,
-        elevation: 4,
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: radius.md,
+        backgroundColor: "rgba(255,255,255,0.95)",
     },
     item: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
+        gap: 5,
     },
-    dot: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
+    swatch: {
+        width: 12,
+        height: 12,
+        borderRadius: 4,
+        borderWidth: 2,
     },
     text: {
-        fontSize: 11,
-        fontWeight: "700",
-        color: "#333",
-    },
-    sep: {
-        width: 1,
-        height: 12,
-        backgroundColor: "#E2E8F0",
+        fontFamily: fonts.semibold,
+        fontSize: 12,
+        color: palette.ink,
     },
 })

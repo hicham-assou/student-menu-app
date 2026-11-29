@@ -12,16 +12,18 @@ import {
     Image,
     ActivityIndicator,
 } from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
 import { useEffect, useState } from "react"
-import { useColorScheme } from "@/components/useColorScheme.web"
-import { Colors } from "@/constants/Colors"
 import { useAuth } from "@/contexts/AuthContext"
 import { getRestaurants } from "@/lib/api"
 import { isRestaurantOwner } from "@/lib/restaurants"
 import { Button } from "@/components/ui/Button"
+import { Input } from "@/components/ui/Input"
+import { BackButton } from "@/components/ui/kit"
+import { CategoryIcon, RestaurantVisual } from "@/components/ui/CategoryArt"
+import { fonts, palette, radius, type } from "@/constants/theme"
 import type { Restaurant, WeeklyHours } from "@/types"
 import { getCategory, getTag } from "@/constants/discovery"
 import { priceToNumber } from "@/lib/price"
@@ -34,11 +36,10 @@ import FormData from "form-data"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 
 export default function EditRestaurantScreen() {
-    const colorScheme = useColorScheme() ?? "light"
-    const colors = Colors[colorScheme]
     const { id } = useLocalSearchParams<{ id: string }>()
     const router = useRouter()
     const { user } = useAuth()
+    const insets = useSafeAreaInsets()
 
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
@@ -352,10 +353,9 @@ export default function EditRestaurantScreen() {
 
     if (loading) {
         return (
-            <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-                <View style={styles.loading}>
-                    <Text style={{ color: colors.textSecondary }}>Chargement...</Text>
-                </View>
+            <SafeAreaView style={[styles.container, styles.loading]}>
+                <ActivityIndicator color={palette.ink} />
+                <Text style={[type.meta, { marginTop: 12 }]}>Chargement…</Text>
             </SafeAreaView>
         )
     }
@@ -364,340 +364,263 @@ export default function EditRestaurantScreen() {
         return null
     }
 
+    const selectedLabels = [
+        ...categories.map((cid) => ({ id: cid, label: getCategory(cid)?.label, cat: true })),
+        ...tags.map((tid) => ({ id: tid, label: getTag(tid)?.label, cat: false })),
+    ].filter((x) => x.label)
+
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={["bottom"]}>
+        <SafeAreaView style={styles.container} edges={["top"]}>
+            {/* Barre du haut */}
+            <View style={styles.topBar}>
+                <BackButton />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.topTitle}>Modifier la fiche</Text>
+                    <Text style={type.caption} numberOfLines={1}>
+                        {restaurant.name}
+                    </Text>
+                </View>
+                <TouchableOpacity
+                    style={styles.previewBtn}
+                    onPress={() => router.push(`/restaurant/${id}`)}
+                    accessibilityRole="button"
+                >
+                    <Ionicons name="eye-outline" size={16} color={palette.ink} />
+                    <Text style={styles.previewText}>Aperçu</Text>
+                </TouchableOpacity>
+            </View>
+
             <KeyboardAvoidingView
-                style={styles.container}
+                style={{ flex: 1 }}
                 behavior={Platform.OS === "ios" ? "padding" : "height"}
                 keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
             >
                 <ScrollView
-                    style={styles.scrollView}
+                    style={{ flex: 1 }}
                     contentContainerStyle={styles.content}
                     showsVerticalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled"
                 >
-                    {/* Informations de base */}
-                    <View style={styles.section}>
-                        <Text style={[styles.sectionTitle, { color: colors.text }]}>Informations générales</Text>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={[styles.label, { color: colors.text }]}>Nom du restaurant *</Text>
-                            <TextInput
-                                style={[
-                                    styles.input,
-                                    {
-                                        backgroundColor: colors.surface,
-                                        color: colors.text,
-                                        borderColor: colors.border,
-                                    },
-                                ]}
-                                value={name}
-                                onChangeText={setName}
-                                placeholder="Ex: Le Bistrot Étudiant"
-                                placeholderTextColor={colors.textSecondary}
+                    {/* Photo */}
+                    <View style={styles.photo}>
+                        {image ? (
+                            <Image source={{ uri: image }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                        ) : (
+                            <RestaurantVisual
+                                restaurant={{ image: undefined, categories }}
+                                style={StyleSheet.absoluteFill}
+                                iconSize={80}
                             />
-                        </View>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={[styles.label, { color: colors.text }]}>Adresse *</Text>
-                            <View style={{ position: "relative" }}>
-                                <TextInput
-                                    style={[
-                                        styles.input,
-                                        {
-                                            backgroundColor: colors.surface,
-                                            color: colors.text,
-                                            borderColor: colors.border,
-                                        },
-                                    ]}
-                                    value={address}
-                                    onChangeText={setAddress}
-                                    placeholder="Ex: 12 Rue de la République"
-                                    placeholderTextColor={colors.textSecondary}
-                                />
-                                {isGeocodingAddress && (
-                                    <ActivityIndicator
-                                        size="small"
-                                        color={colors.primary}
-                                        style={{ position: "absolute", right: 12, top: 12 }}
-                                    />
-                                )}
+                        )}
+                        {uploading && (
+                            <View style={styles.uploadingOverlay}>
+                                <ActivityIndicator size="large" color={palette.white} />
                             </View>
-                            <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                                L'adresse sera géolocalisée pour être affichée sur la carte
-                            </Text>
-                        </View>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={[styles.label, { color: colors.text }]}>Ville *</Text>
-                            <TextInput
-                                style={[
-                                    styles.input,
-                                    {
-                                        backgroundColor: colors.surface,
-                                        color: colors.text,
-                                        borderColor: colors.border,
-                                    },
-                                ]}
-                                value={city}
-                                onChangeText={setCity}
-                                placeholder="Ex: Paris"
-                                placeholderTextColor={colors.textSecondary}
-                            />
-                        </View>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={[styles.label, { color: colors.text }]}>Téléphone</Text>
-                            <TextInput
-                                style={[
-                                    styles.input,
-                                    {
-                                        backgroundColor: colors.surface,
-                                        color: colors.text,
-                                        borderColor: colors.border,
-                                    },
-                                ]}
-                                value={phone}
-                                onChangeText={setPhone}
-                                placeholder="Ex: 01 23 45 67 89"
-                                placeholderTextColor={colors.textSecondary}
-                                keyboardType="phone-pad"
-                            />
-                        </View>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={[styles.label, { color: colors.text }]}>Site web</Text>
-                            <TextInput
-                                style={[
-                                    styles.input,
-                                    {
-                                        backgroundColor: colors.surface,
-                                        color: colors.text,
-                                        borderColor: colors.border,
-                                    },
-                                ]}
-                                value={website}
-                                onChangeText={setWebsite}
-                                placeholder="Ex: https://monresto.be"
-                                placeholderTextColor={colors.textSecondary}
-                                autoCapitalize="none"
-                                keyboardType="url"
-                            />
-                        </View>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={[styles.label, { color: colors.text }]}>Horaires d'ouverture</Text>
-                            <HoursEditor initial={hours} onChange={setHours} />
-                        </View>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={[styles.label, { color: colors.text }]}>Image du restaurant</Text>
-
-                            <TouchableOpacity
-                                style={[styles.imagePickerContainer, { borderColor: colors.border }]}
-                                onPress={pickImage}
-                                disabled={uploading}
-                            >
-                                {image ? (
-                                    <Image source={{ uri: image }} style={styles.imagePreview} />
-                                ) : (
-                                    <View style={[styles.imagePlaceholder, { backgroundColor: colors.surface }]}>
-                                        <Ionicons name="image-outline" size={48} color={colors.textSecondary} />
-                                        <Text style={[styles.imagePlaceholderText, { color: colors.textSecondary }]}>
-                                            Choisir une image
-                                        </Text>
-                                    </View>
-                                )}
-                                {uploading && (
-                                    <View style={styles.uploadingOverlay}>
-                                        <ActivityIndicator size="large" color="#FFFFFF" />
-                                    </View>
-                                )}
-                            </TouchableOpacity>
-
-                            <TouchableOpacity onPress={pickImage} disabled={uploading} style={styles.changeImageButton}>
-                                <Ionicons name="camera-outline" size={20} color={colors.primary} />
-                                <Text style={[styles.changeImageText, { color: colors.primary }]}>
-                                    {uploading ? "Upload en cours..." : image ? "Changer la photo" : "Ajouter une photo"}
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={[styles.label, { color: colors.text }]}>Description</Text>
-                            <TextInput
-                                style={[
-                                    styles.textArea,
-                                    {
-                                        backgroundColor: colors.surface,
-                                        color: colors.text,
-                                        borderColor: colors.border,
-                                    },
-                                ]}
-                                value={description}
-                                onChangeText={setDescription}
-                                placeholder="Décris ton restaurant..."
-                                placeholderTextColor={colors.textSecondary}
-                                multiline
-                                numberOfLines={4}
-                                textAlignVertical="top"
-                            />
-                        </View>
-                    </View>
-
-                    {/* Catégorie & régime */}
-                    <View style={styles.section}>
-                        <Text style={[styles.sectionTitle, { color: colors.text }]}>Catégorie & régime</Text>
+                        )}
                         <TouchableOpacity
-                            style={[styles.selectorBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-                            onPress={() => setShowCatModal(true)}
-                            activeOpacity={0.7}
+                            style={styles.photoBtn}
+                            onPress={pickImage}
+                            disabled={uploading}
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
                         >
-                            {categories.length === 0 && tags.length === 0 ? (
-                                <Text style={[styles.selectorPlaceholder, { color: colors.textSecondary }]}>
-                                    Choisir les catégories et régimes
-                                </Text>
-                            ) : (
-                                <Text style={[styles.selectorValue, { color: colors.text }]} numberOfLines={2}>
-                                    {[
-                                        ...categories.map((id) => getCategory(id)?.label).filter(Boolean),
-                                        ...tags.map((id) => getTag(id)?.label).filter(Boolean),
-                                    ].join(", ")}
-                                </Text>
-                            )}
-                            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                            <Ionicons name="image-outline" size={17} color={palette.white} />
+                            <Text style={styles.photoBtnText}>
+                                {uploading ? "Envoi…" : image ? "Changer la photo" : "Ajouter une photo"}
+                            </Text>
                         </TouchableOpacity>
                     </View>
 
-                    {/* Conditions pour les menus étudiants */}
-                    <View style={styles.section}>
-                        <Text style={[styles.sectionTitle, { color: colors.text }]}>Conditions pour les menus étudiants</Text>
-                        <TextInput
-                            style={[
-                                styles.input,
-                                styles.textArea,
-                                {
-                                    backgroundColor: colors.background,
-                                    color: colors.text,
-                                    borderColor: colors.border,
-                                },
-                            ]}
-                            value={studentMenuConditions}
-                            onChangeText={setStudentMenuConditions}
-                            placeholder="Ex: Sur présentation de la carte étudiante valide"
-                            placeholderTextColor={colors.textSecondary}
+                    {/* Informations générales */}
+                    <View style={styles.card}>
+                        <Text style={styles.cardTitle}>Informations générales</Text>
+                        <Input
+                            label="Nom du restaurant"
+                            required
+                            value={name}
+                            onChangeText={setName}
+                            placeholder="Ex : Le Bistrot Étudiant"
+                        />
+                        <Input
+                            label="Adresse"
+                            required
+                            value={address}
+                            onChangeText={setAddress}
+                            placeholder="Ex : Chaussée d'Ixelles 120"
+                            hint="L'adresse est géolocalisée pour placer le resto sur la carte."
+                            right={isGeocodingAddress ? <ActivityIndicator size="small" color={palette.ink} /> : undefined}
+                        />
+                        <View style={styles.twoCols}>
+                            <View style={{ flex: 1 }}>
+                                <Input label="Ville" required value={city} onChangeText={setCity} placeholder="Ex : Ixelles" />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Input
+                                    label="Téléphone"
+                                    value={phone}
+                                    onChangeText={setPhone}
+                                    placeholder="02 …"
+                                    keyboardType="phone-pad"
+                                />
+                            </View>
+                        </View>
+                        <Input
+                            label="Site web"
+                            value={website}
+                            onChangeText={setWebsite}
+                            placeholder="https://monresto.be"
+                            autoCapitalize="none"
+                            keyboardType="url"
+                        />
+                        <Input
+                            label="Description"
+                            value={description}
+                            onChangeText={setDescription}
+                            placeholder="Décris ton restaurant en quelques lignes…"
                             multiline
-                            numberOfLines={3}
                         />
                     </View>
 
+                    {/* Cuisine et régime */}
+                    <View style={styles.card}>
+                        <View style={styles.cardHead}>
+                            <Text style={styles.cardTitle}>Cuisine et régime</Text>
+                            <TouchableOpacity
+                                onPress={() => setShowCatModal(true)}
+                                style={styles.linkBtn}
+                                accessibilityRole="button"
+                            >
+                                <Text style={styles.linkBtnText}>{selectedLabels.length ? "Modifier" : "Choisir"}</Text>
+                            </TouchableOpacity>
+                        </View>
+                        {selectedLabels.length === 0 ? (
+                            <Text style={type.meta}>Aucune catégorie choisie. Elles aident les étudiant·es à te trouver.</Text>
+                        ) : (
+                            <View style={styles.chips}>
+                                {selectedLabels.map((x) => (
+                                    <View
+                                        key={`${x.cat ? "c" : "t"}-${x.id}`}
+                                        style={x.cat ? styles.chipInk : styles.chipMustard}
+                                    >
+                                        {x.cat ? (
+                                            <CategoryIcon category={x.id} size={16} color={palette.white} />
+                                        ) : null}
+                                        <Text style={[styles.chipText, { color: x.cat ? palette.white : palette.ink }]}>
+                                            {x.label}
+                                        </Text>
+                                    </View>
+                                ))}
+                            </View>
+                        )}
+                    </View>
+
                     {/* Menus étudiants */}
-                    <View style={styles.section}>
-                        <Text style={[styles.sectionTitle, { color: colors.text }]}>Menus Étudiants</Text>
+                    <View style={styles.card}>
+                        <View style={styles.cardHead}>
+                            <Text style={styles.cardTitle}>Menus étudiants</Text>
+                            <Text style={type.meta}>
+                                {studentMenus.length} menu{studentMenus.length > 1 ? "s" : ""}
+                            </Text>
+                        </View>
+
                         {studentMenus.map((menu, index) => (
                             <View key={index} style={styles.menuItem}>
                                 <View style={styles.menuHeader}>
-                                    <Text style={[styles.menuNumber, { color: colors.primary }]}>Menu {index + 1}</Text>
+                                    <Text style={type.eyebrow}>Menu {index + 1}</Text>
                                     {studentMenus.length > 1 && (
-                                        <TouchableOpacity onPress={() => handleRemoveMenu(index)}>
-                                            <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                                        <TouchableOpacity
+                                            onPress={() => handleRemoveMenu(index)}
+                                            style={styles.trash}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`Supprimer le menu ${index + 1}`}
+                                        >
+                                            <Ionicons name="trash-outline" size={18} color={palette.tomatoDark} />
                                         </TouchableOpacity>
                                     )}
                                 </View>
 
-                                <View style={styles.menuFields}>
-                                    <View style={styles.menuField}>
-                                        <Text style={[styles.label, { color: colors.text }]}>Image du menu (optionnelle)</Text>
-                                        <TouchableOpacity
-                                            style={[
-                                                styles.imagePickerButton,
-                                                {
-                                                    backgroundColor: colors.background,
-                                                    borderColor: colors.border,
-                                                },
-                                            ]}
-                                            onPress={() => pickMenuImage(index)}
-                                            disabled={uploading}
-                                        >
-                                            {menu.image_url ? (
-                                                <Image source={{ uri: menu.image_url }} style={styles.menuImagePreview} />
-                                            ) : (
-                                                <View style={styles.imagePlaceholder}>
-                                                    <Ionicons name="image-outline" size={40} color={colors.textSecondary} />
-                                                    <Text style={[styles.imagePlaceholderText, { color: colors.textSecondary }]}>
-                                                        Choisir une image
-                                                    </Text>
-                                                </View>
-                                            )}
-                                        </TouchableOpacity>
-                                    </View>
-
-                                    <View style={styles.menuField}>
-                                        <Text style={[styles.label, { color: colors.text }]}>Nom du menu</Text>
-                                        <TextInput
-                                            style={[
-                                                styles.input,
-                                                {
-                                                    backgroundColor: colors.background,
-                                                    color: colors.text,
-                                                    borderColor: colors.border,
-                                                },
-                                            ]}
+                                <View style={styles.menuRow}>
+                                    <View style={{ flex: 1 }}>
+                                        <Input
+                                            label="Nom du menu"
                                             value={menu.title}
                                             onChangeText={(value) => handleMenuChange(index, "title", value)}
-                                            placeholder="Ex: Menu Étudiant Midi"
-                                            placeholderTextColor={colors.textSecondary}
+                                            placeholder="Ex : Menu Midi"
                                         />
                                     </View>
-
-                                    <View style={styles.menuField}>
-                                        <Text style={[styles.label, { color: colors.text }]}>Prix</Text>
-                                        <View style={styles.priceInputContainer}>
+                                    <View style={styles.priceCol}>
+                                        <Text style={type.label}>Prix</Text>
+                                        <View style={styles.priceWrap}>
                                             <TextInput
-                                                style={[
-                                                    styles.input,
-                                                    styles.priceInput,
-                                                    {
-                                                        backgroundColor: colors.background,
-                                                        color: colors.text,
-                                                        borderColor: colors.border,
-                                                    },
-                                                ]}
                                                 value={menu.price}
                                                 onChangeText={(value) => handleMenuChange(index, "price", value)}
-                                                placeholder="8.50"
-                                                placeholderTextColor={colors.textSecondary}
+                                                placeholder="8,50"
+                                                placeholderTextColor="rgba(23,21,15,0.45)"
                                                 keyboardType="decimal-pad"
+                                                style={styles.priceInput}
+                                                accessibilityLabel={`Prix du menu ${index + 1} en euros`}
                                             />
-                                            <Text style={[styles.euroSymbol, { color: colors.text }]}>€</Text>
+                                            <Text style={styles.euro}>€</Text>
                                         </View>
                                     </View>
                                 </View>
+
+                                <TouchableOpacity
+                                    style={styles.menuPhoto}
+                                    onPress={() => pickMenuImage(index)}
+                                    disabled={uploading}
+                                    accessibilityRole="button"
+                                >
+                                    {menu.image_url ? (
+                                        <Image source={{ uri: menu.image_url }} style={styles.menuPhotoThumb} />
+                                    ) : (
+                                        <Ionicons name="image-outline" size={16} color={palette.ink} />
+                                    )}
+                                    <Text style={styles.menuPhotoText}>
+                                        {menu.image_url ? "Changer la photo" : "Ajouter une photo (optionnel)"}
+                                    </Text>
+                                </TouchableOpacity>
                             </View>
                         ))}
 
-                        <TouchableOpacity
-                            style={[styles.addButton, { backgroundColor: `${colors.primary}20` }]}
-                            onPress={handleAddMenu}
-                        >
-                            <Ionicons name="add-circle-outline" size={24} color={colors.primary} />
-                            <Text style={[styles.addButtonText, { color: colors.primary }]}>Ajouter un menu</Text>
+                        <TouchableOpacity style={styles.addMenu} onPress={handleAddMenu} accessibilityRole="button">
+                            <Ionicons name="add" size={18} color={palette.ink} />
+                            <Text style={styles.addMenuText}>Ajouter un menu</Text>
                         </TouchableOpacity>
+
+                        <Input
+                            label="Conditions pour les menus étudiants"
+                            value={studentMenuConditions}
+                            onChangeText={setStudentMenuConditions}
+                            placeholder="Ex : Sur présentation de la carte étudiante valide"
+                            multiline
+                        />
                     </View>
 
-                    {/* Bouton de sauvegarde */}
-                    <Button
-                        title={saving ? "Sauvegarde en cours..." : "Enregistrer les modifications"}
-                        onPress={handleSave}
-                        disabled={saving}
-                        style={styles.saveButton}
-                    />
+                    {/* Horaires */}
+                    <View style={styles.card}>
+                        <Text style={styles.cardTitle}>Horaires d'ouverture</Text>
+                        <HoursEditor initial={hours} onChange={setHours} />
+                    </View>
                 </ScrollView>
+
+                {/* Enregistrer */}
+                <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
+                    <Button
+                        title="Enregistrer les modifications"
+                        icon="checkmark"
+                        onPress={handleSave}
+                        loading={saving}
+                        disabled={saving}
+                    />
+                    <Text style={styles.footerHint}>Les changements sont visibles tout de suite par les étudiant·es.</Text>
+                </View>
             </KeyboardAvoidingView>
 
             <CategoryRegimeModal
                 visible={showCatModal}
+                title="Cuisine et régime"
+                applyLabel="Valider"
                 initialCategories={categories}
                 initialTags={tags}
                 onClose={() => setShowCatModal(false)}
@@ -713,211 +636,233 @@ export default function EditRestaurantScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+        backgroundColor: palette.paper,
     },
     loading: {
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    scrollView: {
-        flex: 1,
-    },
-    content: {
-        padding: 20,
-        paddingBottom: 40,
-    },
-    section: {
-        marginBottom: 32,
-    },
-    sectionHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 16,
-    },
-    menuTitleRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-    sectionTitle: {
-        fontSize: 20,
-        fontWeight: "700",
-    },
-    inputGroup: {
-        marginBottom: 16,
-    },
-    label: {
-        fontSize: 14,
-        fontWeight: "600",
-        marginBottom: 8,
-    },
-    input: {
-        borderWidth: 1,
-        borderRadius: 10,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        fontSize: 15,
-    },
-    textArea: {
-        borderWidth: 1,
-        borderRadius: 10,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        fontSize: 15,
-        minHeight: 80,
-        textAlignVertical: "top",
-        paddingTop: 12,
-    },
-    addButton: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 8,
-    },
-    addButtonText: {
-        color: "#FFFFFF",
-        fontSize: 14,
-        fontWeight: "600",
-    },
-    emptyMenuText: {
-        fontSize: 14,
-        fontStyle: "italic",
-        textAlign: "center",
-        marginVertical: 20,
-    },
-    menuCard: {
-        borderWidth: 1,
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
-    },
-    menuCardHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 12,
-    },
-    menuCardTitle: {
-        fontSize: 16,
-        fontWeight: "600",
-    },
-    saveButton: {
-        marginTop: 8,
-    },
-    imagePickerContainer: {
-        width: "100%",
-        height: 200,
-        borderRadius: 12,
-        overflow: "hidden",
-        borderWidth: 2,
-        borderStyle: "dashed",
-        marginBottom: 12,
-    },
-    imagePreview: {
-        width: "100%",
-        height: "100%",
-        resizeMode: "cover",
-    },
-    uploadingOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    changeImageButton: {
-        flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        marginBottom: 12,
-        gap: 8,
     },
-    changeImageText: {
-        fontSize: 14,
-        fontWeight: "600",
-    },
-    helperText: {
-        fontSize: 12,
-        marginTop: 4,
-        fontStyle: "italic",
-    },
-    priceInputContainer: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-    priceInput: {
-        flex: 1,
-        borderWidth: 1,
-        borderRadius: 10,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        fontSize: 15,
-    },
-    euroSymbol: {
-        fontSize: 18,
-        fontWeight: "600",
-    },
-    menuItem: {
-        marginBottom: 16,
-    },
-    menuHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 8,
-    },
-    menuNumber: {
-        fontSize: 16,
-        fontWeight: "600",
-    },
-    menuFields: {
-        flexDirection: "column",
-    },
-    menuField: {
-        marginBottom: 8,
-    },
-    menuImagePreview: {
-        width: "100%",
-        height: 150,
-        borderRadius: 8,
-    },
-    imagePlaceholder: {
-        width: "100%",
-        height: 150,
-        justifyContent: "center",
-        alignItems: "center",
-        borderRadius: 8,
-        borderWidth: 2,
-        borderStyle: "dashed",
-    },
-    imagePlaceholderText: {
-        marginTop: 8,
-        fontSize: 14,
-    },
-    imagePickerButton: {
-        borderRadius: 8,
-        borderWidth: 1,
-        overflow: "hidden",
-    },
-    selectorBtn: {
+    topBar: {
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
-        borderWidth: 1,
-        borderRadius: 12,
         paddingHorizontal: 16,
-        paddingVertical: 14,
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: palette.line,
     },
-    selectorPlaceholder: {
-        flex: 1,
-        fontSize: 15,
+    topTitle: {
+        fontFamily: fonts.display,
+        fontSize: 20,
+        color: palette.ink,
     },
-    selectorValue: {
-        flex: 1,
+    previewBtn: {
+        height: 40,
+        paddingHorizontal: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: palette.line,
+        backgroundColor: palette.white,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    previewText: {
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.ink,
+    },
+    content: {
+        padding: 16,
+        paddingBottom: 32,
+        gap: 16,
+    },
+    photo: {
+        height: 180,
+        borderRadius: radius.card,
+        overflow: "hidden",
+        backgroundColor: palette.sand,
+    },
+    uploadingOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: "rgba(23,21,15,0.45)",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    photoBtn: {
+        position: "absolute",
+        right: 12,
+        bottom: 12,
+        height: 42,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        backgroundColor: palette.ink,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    photoBtnText: {
+        fontFamily: fonts.semibold,
+        fontSize: 14,
+        color: palette.white,
+    },
+    card: {
+        backgroundColor: palette.white,
+        borderRadius: radius.card,
+        padding: 16,
+        paddingTop: 18,
+        gap: 14,
+    },
+    cardHead: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+    },
+    cardTitle: {
+        fontFamily: fonts.displayBold,
+        fontSize: 19,
+        color: palette.ink,
+    },
+    twoCols: {
+        flexDirection: "row",
+        gap: 10,
+    },
+    linkBtn: {
+        height: 36,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+        backgroundColor: palette.paper,
+        justifyContent: "center",
+    },
+    linkBtnText: {
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.ink,
+    },
+    chips: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+    },
+    chipInk: {
+        height: 34,
+        paddingHorizontal: 12,
+        borderRadius: radius.pill,
+        backgroundColor: palette.ink,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    chipMustard: {
+        height: 34,
+        paddingHorizontal: 12,
+        borderRadius: radius.pill,
+        backgroundColor: palette.mustard,
+        justifyContent: "center",
+    },
+    chipText: {
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+    },
+    menuItem: {
+        padding: 14,
+        borderRadius: 18,
+        backgroundColor: palette.paper,
+        gap: 12,
+    },
+    menuHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        minHeight: 24,
+    },
+    trash: {
+        width: 36,
+        height: 36,
+        alignItems: "center",
+        justifyContent: "center",
+        marginVertical: -6,
+    },
+    menuRow: {
+        flexDirection: "row",
+        gap: 10,
+    },
+    priceCol: {
+        width: 116,
+        gap: 6,
+    },
+    priceWrap: {
+        justifyContent: "center",
+    },
+    priceInput: {
+        height: 54,
+        borderRadius: radius.md,
+        backgroundColor: palette.mustard,
+        paddingLeft: 14,
+        paddingRight: 30,
+        fontFamily: fonts.display,
+        fontSize: 19,
+        color: palette.ink,
+    },
+    euro: {
+        position: "absolute",
+        right: 12,
+        fontFamily: fonts.bold,
+        fontSize: 16,
+        color: palette.ink,
+    },
+    menuPhoto: {
+        alignSelf: "flex-start",
+        minHeight: 40,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderStyle: "dashed",
+        borderColor: "#B7B1A5",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    menuPhotoThumb: {
+        width: 28,
+        height: 28,
+        borderRadius: 6,
+    },
+    menuPhotoText: {
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.ink,
+    },
+    addMenu: {
+        height: 52,
+        borderRadius: radius.lg,
+        borderWidth: 1.5,
+        borderStyle: "dashed",
+        borderColor: palette.ink,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+    },
+    addMenuText: {
+        fontFamily: fonts.semibold,
         fontSize: 15,
-        fontWeight: "600",
+        color: palette.ink,
+    },
+    footer: {
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        backgroundColor: palette.white,
+        borderTopWidth: 1,
+        borderTopColor: palette.line,
+        gap: 6,
+    },
+    footerHint: {
+        textAlign: "center",
+        fontFamily: fonts.medium,
+        fontSize: 12,
+        color: palette.muted,
     },
 })

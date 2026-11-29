@@ -1,23 +1,23 @@
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useState } from "react"
-import { Colors } from "@/constants/Colors"
 import { upsertReview } from "@/lib/reviews"
 import type { Review } from "@/types"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
+import { fonts, palette, radius, type } from "@/constants/theme"
 
 interface ReviewFormProps {
     restaurantId: string
+    restaurantName?: string
     existingReview?: Review | null
     onSuccess: () => void
     onCancel?: () => void
 }
 
 const RATING_LABELS = ["", "Décevant", "Moyen", "Correct", "Très bien", "Excellent !"]
+const MAX_LENGTH = 500
 
-export function ReviewForm({ restaurantId, existingReview, onSuccess, onCancel }: ReviewFormProps) {
-    const colors = Colors.light
-
+export function ReviewForm({ restaurantId, restaurantName, existingReview, onSuccess, onCancel }: ReviewFormProps) {
     const [rating, setRating] = useState(existingReview?.rating || 0)
     const [comment, setComment] = useState(existingReview?.comment || "")
     const [loading, setLoading] = useState(false)
@@ -25,7 +25,7 @@ export function ReviewForm({ restaurantId, existingReview, onSuccess, onCancel }
 
     const handleSubmit = async () => {
         if (rating === 0) {
-            CustomAlertManager.alert("Erreur", "Sélectionne une note", "error")
+            CustomAlertManager.alert("Note manquante", "Touche les étoiles pour donner une note.", "error")
             return
         }
 
@@ -35,13 +35,13 @@ export function ReviewForm({ restaurantId, existingReview, onSuccess, onCancel }
 
             if (result) {
                 CustomAlertManager.alert(
-                    "Succès",
-                    existingReview ? "Ton avis a été mis à jour" : "Ton avis a été publié",
+                    "Merci !",
+                    existingReview ? "Ton avis a été mis à jour." : "Ton avis a été publié.",
                     "success",
                     [{ text: "OK", onPress: onSuccess }],
                 )
             } else {
-                CustomAlertManager.alert("Erreur", "Impossible de publier l'avis", "error")
+                CustomAlertManager.alert("Erreur", "Impossible de publier l'avis. Réessaie dans un instant.", "error")
             }
         } catch (error) {
             CustomAlertManager.alert("Erreur", "Une erreur est survenue", "error")
@@ -53,12 +53,21 @@ export function ReviewForm({ restaurantId, existingReview, onSuccess, onCancel }
     return (
         <View style={styles.container}>
             <View style={styles.headerRow}>
-                <Text style={[styles.title, { color: colors.text }]}>
-                    {existingReview ? "Modifier mon avis" : "Donne ton avis"}
-                </Text>
+                <View style={{ flex: 1 }}>
+                    <Text style={type.meta}>{existingReview ? "Modifier ton avis" : "Ton avis sur"}</Text>
+                    <Text style={styles.title} numberOfLines={2}>
+                        {restaurantName ?? "ce resto"}
+                    </Text>
+                </View>
                 {onCancel && (
-                    <TouchableOpacity onPress={onCancel} hitSlop={10}>
-                        <Ionicons name="close" size={22} color="#A8A29E" />
+                    <TouchableOpacity
+                        onPress={onCancel}
+                        hitSlop={10}
+                        style={styles.close}
+                        accessibilityRole="button"
+                        accessibilityLabel="Fermer"
+                    >
+                        <Ionicons name="close" size={20} color={palette.ink} />
                     </TouchableOpacity>
                 )}
             </View>
@@ -72,31 +81,38 @@ export function ReviewForm({ restaurantId, existingReview, onSuccess, onCancel }
                             onPress={() => setRating(star)}
                             hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                             activeOpacity={0.7}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${star} étoile${star > 1 ? "s" : ""}`}
+                            accessibilityState={{ selected: star === rating }}
                         >
-                            <Ionicons
-                                name={star <= rating ? "star" : "star-outline"}
-                                size={38}
-                                color={star <= rating ? "#F59E0B" : "#E7E1DA"}
-                            />
+                            <Ionicons name="star" size={40} color={star <= rating ? palette.star : palette.switchOff} />
                         </TouchableOpacity>
                     ))}
                 </View>
-                <Text style={[styles.ratingLabel, { color: rating > 0 ? colors.primary : "#A8A29E" }]}>
-                    {rating > 0 ? RATING_LABELS[rating] : "Touche les étoiles pour noter"}
-                </Text>
+                <Text style={styles.ratingLabel}>{rating > 0 ? RATING_LABELS[rating] : "Touche les étoiles pour noter"}</Text>
             </View>
 
             {/* Commentaire */}
-            <TextInput
-                placeholder="Partage ton expérience (optionnel)..."
-                placeholderTextColor="#A8A29E"
-                value={comment}
-                onChangeText={setComment}
-                multiline
-                style={[styles.textInput, focused && styles.textInputFocused]}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-            />
+            <View style={{ gap: 6 }}>
+                <Text style={type.label}>
+                    Ton commentaire <Text style={{ fontFamily: fonts.medium, color: palette.muted }}>(optionnel)</Text>
+                </Text>
+                <TextInput
+                    placeholder="Ce que tu as mangé, l'accueil, l'attente…"
+                    placeholderTextColor={palette.placeholder}
+                    value={comment}
+                    onChangeText={setComment}
+                    maxLength={MAX_LENGTH}
+                    multiline
+                    textAlignVertical="top"
+                    style={[styles.textInput, focused && styles.textInputFocused]}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                />
+                <Text style={styles.counter}>
+                    {comment.length} / {MAX_LENGTH}
+                </Text>
+            </View>
 
             {/* Bouton publier */}
             <TouchableOpacity
@@ -104,9 +120,10 @@ export function ReviewForm({ restaurantId, existingReview, onSuccess, onCancel }
                 disabled={loading}
                 style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
                 activeOpacity={0.85}
+                accessibilityRole="button"
             >
                 <Text style={styles.submitText}>
-                    {loading ? "Envoi..." : existingReview ? "Mettre à jour" : "Publier mon avis"}
+                    {loading ? "Envoi…" : existingReview ? "Mettre à jour" : "Publier l'avis"}
                 </Text>
             </TouchableOpacity>
         </View>
@@ -115,69 +132,85 @@ export function ReviewForm({ restaurantId, existingReview, onSuccess, onCancel }
 
 const styles = StyleSheet.create({
     container: {
-        backgroundColor: "#FFFFFF",
-        borderRadius: 20,
+        backgroundColor: palette.white,
+        borderRadius: radius.card,
         padding: 18,
-        marginBottom: 16,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.07,
-        shadowRadius: 14,
-        elevation: 3,
+        gap: 16,
+        borderWidth: 2,
+        borderColor: palette.ink,
     },
     headerRow: {
         flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 16,
+        alignItems: "flex-start",
+        gap: 12,
     },
     title: {
-        fontSize: 18,
-        fontWeight: "800",
-        letterSpacing: -0.3,
+        fontFamily: fonts.display,
+        fontSize: 22,
+        lineHeight: 26,
+        letterSpacing: -0.4,
+        color: palette.ink,
+    },
+    close: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: palette.paper,
+        alignItems: "center",
+        justifyContent: "center",
     },
     starsBlock: {
         alignItems: "center",
         gap: 8,
-        marginBottom: 18,
+        paddingVertical: 16,
+        borderRadius: radius.xl,
+        backgroundColor: palette.paper,
     },
     stars: {
         flexDirection: "row",
-        gap: 10,
+        gap: 6,
     },
     ratingLabel: {
-        fontSize: 14,
-        fontWeight: "700",
+        fontFamily: fonts.displayBold,
+        fontSize: 17,
+        color: palette.ink,
     },
     textInput: {
-        backgroundColor: "#FAFAF9",
-        borderWidth: 1.5,
-        borderColor: "#ECE7E1",
-        borderRadius: 14,
-        padding: 14,
-        fontSize: 14.5,
-        color: "#1C1917",
-        textAlignVertical: "top",
-        minHeight: 100,
-        marginBottom: 16,
+        minHeight: 110,
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: palette.line,
+        paddingHorizontal: 15,
+        paddingVertical: 12,
+        fontFamily: fonts.medium,
+        fontSize: 15,
+        lineHeight: 22,
+        color: palette.ink,
+        backgroundColor: palette.white,
     },
     textInputFocused: {
-        borderColor: "#F97316",
-        backgroundColor: "#FFFFFF",
+        borderWidth: 2,
+        borderColor: palette.ink,
+    },
+    counter: {
+        alignSelf: "flex-end",
+        fontFamily: fonts.medium,
+        fontSize: 12,
+        color: palette.muted,
     },
     submitBtn: {
-        backgroundColor: "#F97316",
-        borderRadius: 16,
-        paddingVertical: 15,
+        height: 54,
+        borderRadius: radius.lg,
+        backgroundColor: palette.ink,
         alignItems: "center",
         justifyContent: "center",
     },
     submitBtnDisabled: {
-        opacity: 0.6,
+        opacity: 0.5,
     },
     submitText: {
-        color: "#FFFFFF",
+        fontFamily: fonts.semibold,
         fontSize: 16,
-        fontWeight: "700",
+        color: palette.white,
     },
 })

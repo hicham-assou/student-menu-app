@@ -1,162 +1,69 @@
-import { View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity } from "react-native"
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { useLocalSearchParams } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
 import { useEffect, useState } from "react"
-import { useColorScheme } from "@/components/useColorScheme.web"
-import { Colors } from "@/constants/Colors"
 import { getRestaurantStats, type RestaurantStats, type TimePeriod } from "@/lib/analytics"
 import type { Restaurant } from "@/types"
 import { getRestaurants } from "@/lib/api"
-import { LineChart } from "react-native-chart-kit"
-import React from "react"
+import { AreaChart } from "@/components/owner/AreaChart"
+import { ScreenHeader, Segmented } from "@/components/ui/kit"
+import { fonts, palette, radius, type } from "@/constants/theme"
 
-const { width } = Dimensions.get("window")
-const CARD_WIDTH = (width - 48) / 2
-
-const aggregateChartData = (dailyStats: Array<{ date: string; views: number }>, period: TimePeriod) => {
-    if (dailyStats.length === 0) return { labels: [], data: [], fullDates: [], chartWidth: width - 80 }
-
-    let aggregated: Array<{ label: string; value: number; fullDate: string }> = []
-    const labelFormat = ""
-    let chartWidth = width - 80
-
-    if (period === "7days") {
-        // 7 jours : Afficher chaque jour
-        aggregated = dailyStats.map((d) => {
-            const date = new Date(d.date)
-            return {
-                label: `${date.getDate()}/${date.getMonth() + 1}`,
-                value: d.views,
-                fullDate: date.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }),
-            }
-        })
-        chartWidth = width - 80
-    } else if (period === "30days") {
-        // 30 jours : Grouper par tranches de 3 jours
-        const groupSize = 3
-        for (let i = 0; i < dailyStats.length; i += groupSize) {
-            const group = dailyStats.slice(i, i + groupSize)
-            const totalViews = group.reduce((sum, d) => sum + d.views, 0)
-            const firstDate = new Date(group[0].date)
-            aggregated.push({
-                label: `${firstDate.getDate()}/${firstDate.getMonth() + 1}`,
-                value: Math.round(totalViews / group.length),
-                fullDate: `${firstDate.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} - ${new Date(
-                    group[group.length - 1].date,
-                ).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`,
-            })
-        }
-        chartWidth = width * 1.2
-    } else if (period === "90days") {
-        // 3 mois : Grouper par semaine
-        const groupSize = 7
-        for (let i = 0; i < dailyStats.length; i += groupSize) {
-            const group = dailyStats.slice(i, i + groupSize)
-            const totalViews = group.reduce((sum, d) => sum + d.views, 0)
-            const firstDate = new Date(group[0].date)
-            aggregated.push({
-                label: `S${Math.ceil((i + 1) / 7)}`,
-                value: Math.round(totalViews / group.length),
-                fullDate: `Semaine du ${firstDate.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`,
-            })
-        }
-        chartWidth = width * 1.5
-    } else {
-        // 1 an : Grouper par mois
-        const monthlyData: { [key: string]: { sum: number; count: number; month: string } } = {}
-
-        dailyStats.forEach((d) => {
-            const date = new Date(d.date)
-            const monthKey = `${date.getFullYear()}-${date.getMonth()}`
-            const monthLabel = date.toLocaleDateString("fr-FR", { month: "short" })
-
-            if (!monthlyData[monthKey]) {
-                monthlyData[monthKey] = { sum: 0, count: 0, month: monthLabel }
-            }
-            monthlyData[monthKey].sum += d.views
-            monthlyData[monthKey].count++
-        })
-
-        aggregated = Object.entries(monthlyData).map(([key, data]) => ({
-            label: data.month.charAt(0).toUpperCase() + data.month.slice(1, 3),
-            value: Math.round(data.sum / data.count),
-            fullDate: data.month.charAt(0).toUpperCase() + data.month.slice(1),
-        }))
-        chartWidth = width * 1.8
-    }
-
-    return {
-        labels: aggregated.map((d) => d.label),
-        data: aggregated.map((d) => d.value),
-        fullDates: aggregated.map((d) => d.fullDate),
-        chartWidth,
-    }
+const PERIOD_DAYS: Record<TimePeriod, number> = { "7days": 7, "30days": 30, "90days": 90, "365days": 365 }
+const PERIOD_LABEL: Record<TimePeriod, string> = {
+    "7days": "7 jours",
+    "30days": "30 jours",
+    "90days": "90 jours",
+    "365days": "12 mois",
 }
 
-const InfoTooltip = ({ text, colors }: { text: string; colors: any }) => {
-    const [visible, setVisible] = React.useState(false)
+/** Regroupe les vues quotidiennes selon la période (jour, 3 jours, semaine, mois). */
+const aggregateChartData = (dailyStats: Array<{ date: string; views: number }>, period: TimePeriod) => {
+    if (dailyStats.length === 0) return { labels: [] as string[], data: [] as number[] }
 
-    return (
-        <View style={{ marginLeft: 6 }}>
-            <TouchableOpacity onPress={() => setVisible(!visible)}>
-                <Ionicons name="information-circle-outline" size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
-            {visible && (
-                <View
-                    style={[
-                        styles.tooltip,
-                        {
-                            backgroundColor: colors.surface,
-                            borderColor: colors.border,
-                            shadowColor: colors.text,
-                        },
-                    ]}
-                >
-                    <Text style={[styles.tooltipText, { color: colors.text }]}>{text}</Text>
-                </View>
-            )}
-        </View>
-    )
+    let aggregated: Array<{ label: string; value: number }> = []
+    const short = (d: Date) => d.toLocaleDateString("fr-BE", { day: "numeric", month: "short" })
+
+    if (period === "7days") {
+        aggregated = dailyStats.map((d) => ({ label: short(new Date(d.date)), value: d.views }))
+    } else if (period === "30days" || period === "90days") {
+        const groupSize = period === "30days" ? 3 : 7
+        for (let i = 0; i < dailyStats.length; i += groupSize) {
+            const group = dailyStats.slice(i, i + groupSize)
+            const total = group.reduce((sum, d) => sum + d.views, 0)
+            aggregated.push({ label: short(new Date(group[0].date)), value: Math.round(total / group.length) })
+        }
+    } else {
+        const monthly: Record<string, { sum: number; count: number; label: string }> = {}
+        dailyStats.forEach((d) => {
+            const date = new Date(d.date)
+            const key = `${date.getFullYear()}-${date.getMonth()}`
+            if (!monthly[key]) monthly[key] = { sum: 0, count: 0, label: date.toLocaleDateString("fr-BE", { month: "short" }) }
+            monthly[key].sum += d.views
+            monthly[key].count++
+        })
+        aggregated = Object.values(monthly).map((m) => ({ label: m.label, value: Math.round(m.sum / m.count) }))
+    }
+
+    return { labels: aggregated.map((d) => d.label), data: aggregated.map((d) => d.value) }
 }
 
 export default function RestaurantStatsScreen() {
-    const colorScheme = useColorScheme() ?? "light"
-    const colors = Colors[colorScheme]
     const { id } = useLocalSearchParams<{ id: string }>()
 
     const [restaurant, setRestaurant] = useState<Restaurant | null>(null)
     const [stats, setStats] = useState<RestaurantStats | null>(null)
     const [loading, setLoading] = useState(true)
     const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>("30days")
-    const [tooltipPos, setTooltipPos] = useState<{
-        visible: boolean
-        x: number
-        y: number
-        value: number
-        label: string
-    }>({
-        visible: false,
-        x: 0,
-        y: 0,
-        value: 0,
-        label: "",
-    })
-
-    const periods: Array<{ key: TimePeriod; label: string }> = [
-        { key: "7days", label: "7j" },
-        { key: "30days", label: "30j" },
-        { key: "90days", label: "3m" },
-        { key: "365days", label: "1an" },
-    ]
 
     useEffect(() => {
         loadData()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id, selectedPeriod])
 
     const loadData = async () => {
         if (!id) return
-
         try {
             setLoading(true)
             const restaurants = await getRestaurants()
@@ -172,662 +79,338 @@ export default function RestaurantStatsScreen() {
         }
     }
 
-    const StatCard = ({
-                          icon,
-                          label,
-                          value,
-                          color,
-                          subtitle,
-                      }: {
-        icon: string
-        label: string
-        value: string | number
-        color: string
-        subtitle?: string
-    }) => (
-        <View style={[styles.statCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={styles.statHeader}>
-                <View style={[styles.statIconContainer, { backgroundColor: color }]}>
-                    <Ionicons name={icon as any} size={28} color="#FFFFFF" />
+    const header = (
+        <ScreenHeader
+            eyebrow={restaurant?.name}
+            eyebrowTone="tomato"
+            title="Statistiques"
+            right={
+                <View style={styles.live}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.liveText}>En direct</Text>
                 </View>
-            </View>
-            <Text style={[styles.statValue, { color: colors.text }]}>{value}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{label}</Text>
-            {subtitle && <Text style={[styles.statSubtitle, { color: colors.textSecondary }]}>{subtitle}</Text>}
-        </View>
+            }
+        />
     )
 
-    if (loading || !restaurant || !stats) {
+    const periodPicker = (
+        <Segmented<TimePeriod>
+            dark
+            options={[
+                { value: "7days", label: "7 j" },
+                { value: "30days", label: "30 j" },
+                { value: "90days", label: "90 j" },
+                { value: "365days", label: "1 an" },
+            ]}
+            value={selectedPeriod}
+            onChange={setSelectedPeriod}
+        />
+    )
+
+    if (!stats) {
         return (
-            <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-                <View style={styles.loading}>
-                    <Text style={{ color: colors.textSecondary }}>Chargement...</Text>
+            <SafeAreaView style={styles.container}>
+                <View style={styles.content}>
+                    {header}
+                    {periodPicker}
+                    <ActivityIndicator color={palette.ink} style={{ marginTop: 40 }} />
                 </View>
             </SafeAreaView>
         )
     }
 
-    const growthColor = stats.growthPercentage >= 0 ? "#10B981" : "#EF4444"
-    const growthIcon = stats.growthPercentage >= 0 ? "trending-up" : "trending-down"
-
-    const engagementRate =
-        stats.totalViews > 0
-            ? (((stats.totalDirections + stats.totalCalls + stats.totalFavorites) / stats.totalViews) * 100).toFixed(1)
-            : "0"
-
-    const engagementExplanation = `Sur 100 étudiants qui voient ton restaurant, ${engagementRate} effectuent une action (itinéraire, appel ou ajout en favori)`
-
-    const { labels, data, fullDates, chartWidth } = aggregateChartData(stats.dailyStats ?? [], selectedPeriod)
-
-    const chartData = {
-        labels,
-        datasets: [
-            {
-                data: data.length > 0 ? data : [0],
-                color: (opacity = 1) => `rgba(59, 130, 246, ${opacity})`,
-                strokeWidth: 3,
-            },
-        ],
-    }
-
-    const chartConfig = {
-        backgroundColor: colors.surface,
-        backgroundGradientFrom: colors.surface,
-        backgroundGradientTo: colors.surface,
-        decimalPlaces: 0,
-        color: (opacity = 1) => `rgba(59, 130, 246, ${opacity})`,
-        labelColor: (opacity = 1) =>
-            colorScheme === "dark" ? `rgba(255, 255, 255, ${opacity * 0.7})` : `rgba(0, 0, 0, ${opacity * 0.7})`,
-        style: {
-            borderRadius: 16,
-        },
-        propsForDots: {
-            r: "5",
-            strokeWidth: "2",
-            stroke: "#3B82F6",
-        },
-        propsForBackgroundLines: {
-            strokeDasharray: "",
-            stroke: colors.border,
-            strokeWidth: 1,
-        },
-    }
+    const periodViews = stats.monthlyViews
+    const growth = stats.growthPercentage
+    const actions = stats.totalDirections + stats.totalCalls + stats.totalFavorites
+    const engagementRate = stats.totalViews > 0 ? ((actions / stats.totalViews) * 100).toFixed(1).replace(".", ",") : "0"
+    const perDay = Math.round(periodViews / PERIOD_DAYS[selectedPeriod])
+    const { labels, data } = aggregateChartData(stats.dailyStats ?? [], selectedPeriod)
+    const maxAction = Math.max(stats.totalDirections, stats.totalFavorites, stats.totalCalls, 1)
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-            <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={styles.content}>
-                    <View style={styles.header}>
-                        <View style={styles.headerContent}>
-                            <Ionicons name="stats-chart" size={32} color="#FFFFFF" />
-                            <Text style={styles.headerTitle}>{restaurant.name}</Text>
-                            <Text style={styles.headerSubtitle}>Tableau de bord analytique</Text>
+        <SafeAreaView style={styles.container}>
+            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+                {header}
+                {periodPicker}
+
+                {/* Vues sur la période */}
+                <View style={[styles.card, loading && { opacity: 0.6 }]}>
+                    <View style={styles.heroRow}>
+                        <View style={{ flex: 1 }}>
+                            <Text style={type.meta}>Vues de ta fiche · {PERIOD_LABEL[selectedPeriod]}</Text>
+                            <Text style={styles.bigNumber}>{formatInt(periodViews)}</Text>
                         </View>
-                    </View>
-
-                    <View style={styles.periodSelector}>
-                        <Text style={[styles.periodTitle, { color: colors.text }]}>Période</Text>
-                        <View style={styles.periodButtons}>
-                            {periods.map((period) => (
-                                <TouchableOpacity
-                                    key={period.key}
-                                    onPress={() => setSelectedPeriod(period.key)}
-                                    style={[
-                                        styles.periodButton,
-                                        selectedPeriod === period.key && {
-                                            backgroundColor: colors.primary,
-                                        },
-                                        { borderColor: colors.border },
-                                    ]}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.periodButtonText,
-                                            {
-                                                color: selectedPeriod === period.key ? "#FFFFFF" : colors.textSecondary,
-                                            },
-                                        ]}
-                                    >
-                                        {period.label}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-                    </View>
-
-                    <View style={[styles.growthCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                        <View style={styles.growthContent}>
-                            <View style={[styles.growthIconBox, { backgroundColor: `${growthColor}15` }]}>
-                                <Ionicons name={growthIcon} size={32} color={growthColor} />
-                            </View>
-                            <View style={styles.growthInfo}>
-                                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                                    <Text style={[styles.growthLabel, { color: colors.textSecondary }]}>Évolution des vues</Text>
-                                    <InfoTooltip
-                                        text={`Compare les vues de la période sélectionnée avec la période précédente équivalente`}
-                                        colors={colors}
-                                    />
-                                </View>
-                                <Text style={[styles.growthValue, { color: growthColor }]}>
-                                    {stats.growthPercentage > 0 ? "+" : ""}
-                                    {stats.growthPercentage.toFixed(1)}%
-                                </Text>
-                                <Text style={[styles.growthSubtext, { color: colors.textSecondary }]}>
-                                    {stats.growthPercentage >= 0 ? "En progression" : "En baisse"}
-                                </Text>
-                            </View>
-                        </View>
-                    </View>
-
-                    {stats.dailyStats && stats.dailyStats.length > 0 && (
-                        <View style={[styles.graphCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                            <View style={styles.graphHeader}>
-                                <Text style={[styles.graphTitle, { color: colors.text }]}>Évolution des vues</Text>
-                                <View style={[styles.periodBadge, { backgroundColor: `${colors.primary}20` }]}>
-                                    <Text style={[styles.periodBadgeText, { color: colors.primary }]}>
-                                        {periods.find((p) => p.key === selectedPeriod)?.label}
-                                    </Text>
-                                </View>
-                            </View>
-
-                            <ScrollView
-                                horizontal
-                                showsHorizontalScrollIndicator={true}
-                                style={styles.chartScroll}
-                                contentContainerStyle={{ paddingRight: 40 }}
-                            >
-                                <LineChart
-                                    data={chartData}
-                                    width={chartWidth}
-                                    height={220}
-                                    chartConfig={chartConfig}
-                                    bezier
-                                    style={{
-                                        marginVertical: 8,
-                                        borderRadius: 16,
-                                    }}
-                                    withInnerLines={true}
-                                    withOuterLines={true}
-                                    withVerticalLines={false}
-                                    withHorizontalLines={true}
-                                    withVerticalLabels={true}
-                                    withHorizontalLabels={true}
-                                    withDots={true}
-                                    withShadow={false}
-                                    fromZero={true}
-                                    segments={4}
-                                    onDataPointClick={(data) => {
-                                        setTooltipPos({
-                                            visible: true,
-                                            x: data.x,
-                                            y: data.y,
-                                            value: data.value,
-                                            label: fullDates?.[data.index] || labels[data.index],
-                                        })
-                                        setTimeout(() => setTooltipPos((prev) => ({ ...prev, visible: false })), 3000)
-                                    }}
+                        {growth !== 0 && (
+                            <View style={[styles.growth, { backgroundColor: growth >= 0 ? palette.greenSoft : palette.tomatoSoft }]}>
+                                <Ionicons
+                                    name={growth >= 0 ? "trending-up" : "trending-down"}
+                                    size={14}
+                                    color={growth >= 0 ? palette.greenDark : palette.tomatoDark}
                                 />
-                            </ScrollView>
-
-                            {tooltipPos.visible && (
-                                <View style={[styles.tooltip, { backgroundColor: colors.primary }]}>
-                                    <Text style={styles.tooltipLabel}>{tooltipPos.label}</Text>
-                                    <Text style={styles.tooltipValue}>{tooltipPos.value} vues</Text>
-                                </View>
-                            )}
-
-                            <View style={styles.chartLegend}>
-                                <Ionicons name="information-circle" size={16} color={colors.textSecondary} />
-                                <Text style={[styles.chartLegendText, { color: colors.textSecondary }]}>
-                                    {selectedPeriod === "7days" && "Données journalières"}
-                                    {selectedPeriod === "30days" && "Moyenne sur 3 jours"}
-                                    {selectedPeriod === "90days" && "Moyenne hebdomadaire"}
-                                    {selectedPeriod === "365days" && "Moyenne mensuelle"}
+                                <Text style={[styles.growthText, { color: growth >= 0 ? palette.greenDark : palette.tomatoDark }]}>
+                                    {growth > 0 ? "+" : ""}
+                                    {Math.round(growth)} %
                                 </Text>
                             </View>
-                        </View>
+                        )}
+                    </View>
+                    <Text style={type.caption}>par rapport à la période précédente</Text>
+                    {data.length > 0 ? (
+                        <AreaChart
+                            data={data}
+                            labels={labels}
+                            accessibilityLabel={`Vues sur ${PERIOD_LABEL[selectedPeriod]}`}
+                        />
+                    ) : (
+                        <Text style={[type.meta, { paddingVertical: 24, textAlign: "center" }]}>
+                            Pas encore de vues sur cette période.
+                        </Text>
                     )}
+                </View>
 
-                    <View style={styles.section}>
-                        <View style={styles.sectionHeader}>
-                            <Text style={[styles.sectionTitle, { color: colors.text }]}>Indicateurs clés</Text>
-                            <View style={[styles.badge, { backgroundColor: `${colors.primary}20` }]}>
-                                <Text style={[styles.badgeText, { color: colors.primary }]}>En direct</Text>
-                            </View>
-                        </View>
-                        <View style={styles.statsRow}>
-                            <View style={styles.statCardWrapper}>
-                                <StatCard
-                                    icon="eye"
-                                    label="Vues totales"
-                                    value={stats.totalViews}
-                                    color="#3B82F6"
-                                    subtitle={`${stats.weeklyViews} cette semaine`}
-                                />
-                            </View>
-                            <View style={styles.statCardWrapper}>
-                                <StatCard icon="people" label="Étudiants uniques" value={stats.uniqueUsers} color="#8B5CF6" />
-                            </View>
-                        </View>
-                    </View>
+                {/* Indicateurs clés */}
+                <View style={styles.grid}>
+                    <Kpi label="Étudiants uniques" value={formatInt(stats.uniqueUsers)} />
+                    <Kpi label="Taux d'interaction" value={`${engagementRate} %`} sub="itinéraires, appels, favoris / vues" />
+                    <Kpi
+                        label="Note moyenne"
+                        value={stats.totalReviews > 0 ? stats.averageRating.toFixed(1).replace(".", ",") : "–"}
+                        suffix={stats.totalReviews > 0 ? "/ 5" : undefined}
+                        sub={`${stats.totalReviews} avis`}
+                    />
+                    <Kpi label="Ajouts en favoris" value={formatInt(stats.totalFavorites)} sub={`${formatInt(stats.weeklyViews)} vues cette semaine`} />
+                </View>
 
-                    <View
-                        style={[styles.engagementCard, { backgroundColor: `${colors.primary}10`, borderColor: colors.primary }]}
-                    >
-                        <View style={styles.engagementHeader}>
-                            <Ionicons name="pulse" size={24} color={colors.primary} />
-                            <Text style={[styles.engagementTitle, { color: colors.text }]}>Taux d'interaction</Text>
-                            <InfoTooltip text={engagementExplanation} colors={colors} />
-                        </View>
-                        <Text style={[styles.engagementValue, { color: colors.primary }]}>{engagementRate}%</Text>
-                        <Text style={[styles.engagementSubtext, { color: colors.textSecondary }]}>
-                            des visiteurs passent à l'action
-                        </Text>
-                    </View>
+                {/* Actions */}
+                <View style={styles.card}>
+                    <Text style={styles.cardTitle}>Actions des étudiants</Text>
+                    <ActionBar icon="navigate-outline" label="Itinéraires" value={stats.totalDirections} max={maxAction} />
+                    <ActionBar icon="heart-outline" label="Favoris" value={stats.totalFavorites} max={maxAction} />
+                    <ActionBar icon="call-outline" label="Appels" value={stats.totalCalls} max={maxAction} />
+                </View>
 
-                    <View style={styles.section}>
-                        <View style={styles.sectionHeader}>
-                            <Text style={[styles.sectionTitle, { color: colors.text }]}>Actions des étudiants</Text>
-                            <Ionicons name="flash" size={20} color={colors.primary} />
-                        </View>
-                        <View style={styles.statsRow}>
-                            <View style={styles.statCardWrapper}>
-                                <StatCard
-                                    icon="navigate"
-                                    label="Itinéraires"
-                                    value={stats.totalDirections}
-                                    color="#F97316"
-                                    subtitle="Étudiants venus"
-                                />
-                            </View>
-                            <View style={styles.statCardWrapper}>
-                                <StatCard icon="call" label="Appels" value={stats.totalCalls} color="#10B981" subtitle="Réservations" />
-                            </View>
-                        </View>
-                        <View style={styles.statsRow}>
-                            <View style={styles.statCardWrapper}>
-                                <StatCard
-                                    icon="heart"
-                                    label="Favoris"
-                                    value={stats.totalFavorites}
-                                    color="#EF4444"
-                                    subtitle="Clients fidèles"
-                                />
-                            </View>
-                            <View style={styles.statCardWrapper}>
-                                <StatCard
-                                    icon="star"
-                                    label="Note moyenne"
-                                    value={stats.averageRating.toFixed(1)}
-                                    color="#F59E0B"
-                                    subtitle={`${stats.totalReviews} avis`}
-                                />
-                            </View>
-                        </View>
+                {/* Impact */}
+                <View style={styles.impact}>
+                    <View style={styles.impactSticker}>
+                        <Text style={styles.impactStickerText}>{perDay} / jour</Text>
                     </View>
-
-                    <View style={[styles.valueCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                        <View style={[styles.valueIconBox, { backgroundColor: `${colors.primary}15` }]}>
-                            <Ionicons name="trophy" size={40} color={colors.primary} />
-                        </View>
-                        <Text style={[styles.valueTitle, { color: colors.text }]}>Impact Stud'Table</Text>
-                        <Text style={[styles.valueText, { color: colors.textSecondary }]}>
-                            Grâce à Stud'Table, <Text style={{ fontWeight: "700" }}>{stats.uniqueUsers} étudiants</Text> ont
-                            découvert ton restaurant et <Text style={{ fontWeight: "700" }}>{stats.totalDirections}</Text> se sont
-                            dirigés vers toi !
-                        </Text>
-                        <View style={styles.valueStats}>
-                            <View style={styles.valueStat}>
-                                <Text style={[styles.valueStatNumber, { color: colors.primary }]}>{stats.totalViews}</Text>
-                                <Text style={[styles.valueStatLabel, { color: colors.textSecondary }]}>Impressions</Text>
-                            </View>
-                            <View style={[styles.valueDivider, { backgroundColor: colors.border }]} />
-                            <View style={styles.valueStat}>
-                                <Text style={[styles.valueStatNumber, { color: colors.primary }]}>{engagementRate}%</Text>
-                                <Text style={[styles.valueStatLabel, { color: colors.textSecondary }]}>Engagement</Text>
-                            </View>
-                            <View style={[styles.valueDivider, { backgroundColor: colors.border }]} />
-                            <View style={styles.valueStat}>
-                                <Text style={[styles.valueStatNumber, { color: colors.primary }]}>
-                                    {stats.averageRating.toFixed(1)}
-                                </Text>
-                                <Text style={[styles.valueStatLabel, { color: colors.textSecondary }]}>Note</Text>
-                            </View>
-                        </View>
-                    </View>
+                    <Text style={styles.impactEyebrow}>Impact Stud'Table</Text>
+                    <Text style={styles.impactTitle}>
+                        Ta fiche a été vue en moyenne {perDay} fois par jour sur les {PERIOD_LABEL[selectedPeriod]}.
+                    </Text>
+                    <Text style={styles.impactText}>
+                        {formatInt(stats.uniqueUsers)} étudiant·es ont découvert ton resto et {formatInt(stats.totalDirections)} ont
+                        lancé l'itinéraire.
+                    </Text>
                 </View>
             </ScrollView>
         </SafeAreaView>
     )
 }
 
+function formatInt(n: number) {
+    return n.toLocaleString("fr-BE")
+}
+
+function Kpi({ label, value, suffix, sub }: { label: string; value: string; suffix?: string; sub?: string }) {
+    return (
+        <View style={styles.kpi}>
+            <Text style={type.meta}>{label}</Text>
+            <Text style={styles.kpiValue}>
+                {value}
+                {suffix ? <Text style={styles.kpiSuffix}> {suffix}</Text> : null}
+            </Text>
+            {sub ? <Text style={type.caption}>{sub}</Text> : null}
+        </View>
+    )
+}
+
+function ActionBar({
+    icon,
+    label,
+    value,
+    max,
+}: {
+    icon: keyof typeof Ionicons.glyphMap
+    label: string
+    value: number
+    max: number
+}) {
+    return (
+        <View style={{ gap: 6 }}>
+            <View style={styles.barHead}>
+                <View style={styles.barLabel}>
+                    <Ionicons name={icon} size={16} color={palette.ink} />
+                    <Text style={type.bodyStrong}>{label}</Text>
+                </View>
+                <Text style={styles.barValue}>{formatInt(value)}</Text>
+            </View>
+            <View style={styles.barTrack}>
+                <View style={[styles.barFill, { width: `${(value / max) * 100}%` }]} />
+            </View>
+        </View>
+    )
+}
+
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-    },
-    loading: {
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
+        backgroundColor: palette.paper,
     },
     content: {
-        paddingBottom: 20,
-    },
-    header: {
-        backgroundColor: "#F97316",
-        padding: 24,
-        paddingTop: 40,
-        borderBottomLeftRadius: 24,
-        borderBottomRightRadius: 24,
-        marginBottom: 20,
-    },
-    headerContent: {
-        alignItems: "center",
-        gap: 8,
-    },
-    headerTitle: {
-        color: "#FFFFFF",
-        fontSize: 24,
-        fontWeight: "700",
-    },
-    headerSubtitle: {
-        color: "#FFFFFF",
-        fontSize: 14,
-        opacity: 0.9,
-    },
-    periodSelector: {
-        marginHorizontal: 20,
-        marginBottom: 20,
-    },
-    periodTitle: {
-        fontSize: 14,
-        fontWeight: "600",
-        marginBottom: 12,
-    },
-    periodButtons: {
-        flexDirection: "row",
-        gap: 8,
-    },
-    periodButton: {
-        flex: 1,
-        paddingVertical: 10,
         paddingHorizontal: 16,
-        borderRadius: 12,
-        borderWidth: 1,
-        alignItems: "center",
+        paddingTop: 12,
+        paddingBottom: 40,
+        gap: 18,
     },
-    periodButtonText: {
-        fontSize: 13,
-        fontWeight: "600",
-    },
-    growthCard: {
-        marginHorizontal: 20,
-        padding: 20,
-        borderRadius: 20,
-        borderWidth: 2,
-        marginBottom: 24,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 8,
-        elevation: 4,
-    },
-    growthContent: {
+    live: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 16,
-    },
-    growthIconBox: {
-        width: 64,
-        height: 64,
-        borderRadius: 16,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    growthInfo: {
-        flex: 1,
-    },
-    growthLabel: {
-        fontSize: 13,
-        fontWeight: "500",
-        marginBottom: 4,
-    },
-    growthValue: {
-        fontSize: 32,
-        fontWeight: "800",
-        marginBottom: 2,
-    },
-    growthSubtext: {
-        fontSize: 12,
-    },
-    section: {
-        marginHorizontal: 20,
-        marginBottom: 24,
-    },
-    sectionHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 16,
-    },
-    sectionTitle: {
-        fontSize: 20,
-        fontWeight: "700",
-    },
-    badge: {
+        gap: 7,
         paddingHorizontal: 12,
-        paddingVertical: 4,
-        borderRadius: 12,
+        paddingVertical: 6,
+        borderRadius: radius.pill,
+        backgroundColor: palette.greenSoft,
     },
-    badgeText: {
-        fontSize: 12,
-        fontWeight: "600",
+    liveDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: palette.greenDot,
     },
-    statsRow: {
-        flexDirection: "row",
-        gap: 12,
-        marginBottom: 12,
-    },
-    statCardWrapper: {
-        flex: 1,
-    },
-    statCard: {
-        padding: 16,
-        borderRadius: 16,
-        borderWidth: 1,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
-    },
-    statHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "flex-start",
-        marginBottom: 12,
-    },
-    statIconContainer: {
-        width: 56,
-        height: 56,
-        borderRadius: 14,
-        justifyContent: "center",
-        alignItems: "center",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.2,
-        shadowRadius: 4,
-        elevation: 3,
-    },
-    statValue: {
-        fontSize: 32,
-        fontWeight: "800",
-        marginBottom: 4,
-    },
-    statLabel: {
+    liveText: {
+        fontFamily: fonts.semibold,
         fontSize: 13,
-        fontWeight: "600",
+        color: palette.greenDark,
+    },
+    card: {
+        backgroundColor: palette.white,
+        borderRadius: radius.card,
+        padding: 16,
+        paddingTop: 18,
+        gap: 10,
+    },
+    cardTitle: {
+        fontFamily: fonts.displayBold,
+        fontSize: 19,
+        color: palette.ink,
         marginBottom: 4,
     },
-    statSubtitle: {
-        fontSize: 11,
-        fontWeight: "500",
+    heroRow: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        gap: 12,
     },
-    engagementCard: {
-        marginHorizontal: 20,
-        padding: 24,
-        borderRadius: 20,
-        borderWidth: 2,
-        alignItems: "center",
-        marginBottom: 24,
+    bigNumber: {
+        fontFamily: fonts.display,
+        fontSize: 52,
+        lineHeight: 56,
+        letterSpacing: -2,
+        color: palette.ink,
+        fontVariant: ["tabular-nums"],
     },
-    engagementHeader: {
+    growth: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 8,
-        marginBottom: 12,
-    },
-    engagementTitle: {
-        fontSize: 16,
-        fontWeight: "600",
-    },
-    engagementValue: {
-        fontSize: 48,
-        fontWeight: "800",
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: radius.pill,
         marginBottom: 8,
     },
-    engagementSubtext: {
+    growthText: {
+        fontFamily: fonts.bold,
         fontSize: 13,
-        textAlign: "center",
     },
-    graphCard: {
-        marginHorizontal: 20,
-        padding: 20,
-        borderRadius: 20,
-        borderWidth: 1,
-        marginBottom: 24,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 2,
-    },
-    graphHeader: {
+    grid: {
         flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 16,
+        flexWrap: "wrap",
+        gap: 10,
     },
-    graphTitle: {
-        fontSize: 16,
-        fontWeight: "700",
+    kpi: {
+        flexBasis: "47%",
+        flexGrow: 1,
+        backgroundColor: palette.white,
+        borderRadius: radius.xl,
+        padding: 14,
+        gap: 2,
     },
-    periodBadge: {
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 8,
+    kpiValue: {
+        fontFamily: fonts.display,
+        fontSize: 28,
+        color: palette.ink,
+        fontVariant: ["tabular-nums"],
     },
-    periodBadgeText: {
-        fontSize: 12,
-        fontWeight: "700",
-    },
-    chartScroll: {
-        marginHorizontal: -20,
-        paddingHorizontal: 20,
-    },
-    chartLegend: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        marginTop: 12,
-        paddingTop: 12,
-        borderTopWidth: 1,
-        borderTopColor: "rgba(0,0,0,0.05)",
-    },
-    chartLegendText: {
-        fontSize: 12,
-        fontStyle: "italic",
-    },
-    tooltip: {
-        position: "absolute",
-        top: 25,
-        right: -10,
-        backgroundColor: "white",
-        padding: 12,
-        borderRadius: 8,
-        borderWidth: 1,
-        width: 200,
-        zIndex: 1000,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.15,
-        shadowRadius: 4,
-        elevation: 5,
-    },
-    tooltipText: {
-        fontSize: 12,
-        lineHeight: 16,
-    },
-    tooltipLabel: {
-        fontSize: 12,
-        fontWeight: "600",
-        color: "#FFFFFF",
-        marginBottom: 2,
-    },
-    tooltipValue: {
-        fontSize: 14,
-        fontWeight: "800",
-        color: "#FFFFFF",
-    },
-    valueCard: {
-        marginHorizontal: 20,
-        padding: 24,
-        borderRadius: 20,
-        borderWidth: 1,
-        alignItems: "center",
-        gap: 16,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 8,
-        elevation: 4,
-    },
-    valueIconBox: {
-        width: 80,
-        height: 80,
-        borderRadius: 20,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    valueTitle: {
-        fontSize: 22,
-        fontWeight: "800",
-    },
-    valueText: {
+    kpiSuffix: {
+        fontFamily: fonts.semibold,
         fontSize: 15,
-        textAlign: "center",
-        lineHeight: 22,
+        color: palette.muted,
     },
-    valueStats: {
+    barHead: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-around",
-        width: "100%",
-        marginTop: 8,
+        justifyContent: "space-between",
     },
-    valueStat: {
+    barLabel: {
+        flexDirection: "row",
         alignItems: "center",
-        flex: 1,
+        gap: 8,
     },
-    valueStatNumber: {
-        fontSize: 24,
-        fontWeight: "800",
+    barValue: {
+        fontFamily: fonts.bold,
+        fontSize: 15,
+        color: palette.ink,
+        fontVariant: ["tabular-nums"],
     },
-    valueStatLabel: {
-        fontSize: 12,
-        marginTop: 4,
+    barTrack: {
+        height: 12,
+        borderRadius: 6,
+        backgroundColor: palette.lineSoft,
+        overflow: "hidden",
     },
-    valueDivider: {
-        width: 1,
-        height: 40,
+    barFill: {
+        height: "100%",
+        borderRadius: 6,
+        backgroundColor: palette.ink,
+    },
+    impact: {
+        backgroundColor: palette.ink,
+        borderRadius: radius.card,
+        padding: 20,
+        gap: 8,
+        overflow: "hidden",
+    },
+    impactSticker: {
+        position: "absolute",
+        right: -16,
+        top: -18,
+        paddingHorizontal: 18,
+        paddingTop: 22,
+        paddingBottom: 10,
+        borderRadius: 14,
+        backgroundColor: palette.mustard,
+        transform: [{ rotate: "12deg" }],
+    },
+    impactStickerText: {
+        fontFamily: fonts.display,
+        fontSize: 18,
+        color: palette.ink,
+    },
+    impactEyebrow: {
+        ...type.eyebrow,
+        color: palette.mustard,
+    },
+    impactTitle: {
+        fontFamily: fonts.displayBold,
+        fontSize: 21,
+        lineHeight: 26,
+        color: palette.white,
+        maxWidth: "85%",
+    },
+    impactText: {
+        fontFamily: fonts.medium,
+        fontSize: 13,
+        lineHeight: 19,
+        color: "rgba(255,255,255,0.75)",
     },
 })

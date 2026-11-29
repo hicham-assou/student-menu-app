@@ -1,18 +1,17 @@
-"use client"
+import { ScrollView, StyleSheet, Text, View } from "react-native"
+import { SafeAreaView } from "react-native-safe-area-context"
+import { useState } from "react"
+import { useAuth } from "@/contexts/AuthContext"
+import { GroupLabel, ScreenHeader, SoonBadge, SoonBanner, Toggle } from "@/components/ui/kit"
+import { fonts, palette, radius, type } from "@/constants/theme"
 
-import {ScrollView, StyleSheet, Switch, Text, View} from "react-native"
-import {SafeAreaView} from "react-native-safe-area-context"
-import {useRouter} from "expo-router"
-import {Ionicons} from "@expo/vector-icons"
-import {Colors} from "@/constants/Colors"
-import {useState} from "react"
-import {useAuth} from "@/contexts/AuthContext"
+type Key = "newMenus" | "promos" | "favorites" | "reviews" | "stats" | "subscription"
 
 export default function NotificationsScreen() {
-    const router = useRouter()
-    const {profile} = useAuth()
+    const { profile } = useAuth()
 
-    const [notifications, setNotifications] = useState({
+    // Réglages locaux : pas encore enregistrés côté serveur (voir bandeau « Bientôt disponible »)
+    const [notifications, setNotifications] = useState<Record<Key, boolean>>({
         newMenus: true,
         promos: true,
         favorites: false,
@@ -21,119 +20,54 @@ export default function NotificationsScreen() {
         subscription: true,
     })
 
-    const toggleNotification = (key: keyof typeof notifications) => {
-        setNotifications((prev) => ({...prev, [key]: !prev[key]}))
+    const toggleNotification = (key: Key) => {
+        setNotifications((prev) => ({ ...prev, [key]: !prev[key] }))
     }
-
-    const NotificationItem = ({
-                                  icon,
-                                  title,
-                                  description,
-                                  value,
-                                  onToggle,
-                              }: {
-        icon: string
-        title: string
-        description: string
-        value: boolean
-        onToggle: () => void
-    }) => (
-        <View
-            style={[styles.notificationItem, {backgroundColor: Colors.light.surface, borderColor: Colors.light.border}]}
-        >
-            <View style={styles.notificationLeft}>
-                <View style={[styles.iconContainer, {backgroundColor: `${Colors.light.primary}20`}]}>
-                    <Ionicons name={icon as any} size={20} color={Colors.light.primary}/>
-                </View>
-                <View style={styles.notificationText}>
-                    <Text style={[styles.notificationTitle, {color: Colors.light.text}]}>{title}</Text>
-                    <Text
-                        style={[styles.notificationDescription, {color: Colors.light.textSecondary}]}>{description}</Text>
-                </View>
-            </View>
-            <Switch
-                value={value}
-                onValueChange={onToggle}
-                trackColor={{false: Colors.light.border, true: Colors.light.primary}}
-            />
-        </View>
-    )
 
     const isOwner = profile?.role === "restaurant_owner"
 
+    const Row = ({ k, title, description, last }: { k: Key; title: string; description: string; last?: boolean }) => (
+        <View style={[styles.row, !last && styles.rowBorder]}>
+            <View style={{ flex: 1 }}>
+                <Text style={type.bodyStrong}>{title}</Text>
+                <Text style={type.meta}>{description}</Text>
+            </View>
+            <Toggle value={notifications[k]} onValueChange={() => toggleNotification(k)} accessibilityLabel={title} />
+        </View>
+    )
+
     return (
-        <SafeAreaView style={[styles.container, {backgroundColor: Colors.light.background}]}>
-            <ScrollView contentContainerStyle={styles.content}>
-                {isOwner && <Text style={[styles.sectionTitle, {color: Colors.light.textSecondary}]}>GÉNÉRAL</Text>}
-
-                <NotificationItem
-                    icon="restaurant"
-                    title="Nouveaux menus"
-                    description="Alertes pour les nouveaux menus étudiants"
-                    value={notifications.newMenus}
-                    onToggle={() => toggleNotification("newMenus")}
+        <SafeAreaView style={styles.container}>
+            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+                <ScreenHeader
+                    title="Notifications"
+                    subtitle="Choisis ce qui mérite de faire vibrer ton téléphone."
+                    right={<SoonBadge />}
                 />
 
-                <NotificationItem
-                    icon="pricetag"
-                    title="Promotions"
-                    description="Promos spéciales à proximité"
-                    value={notifications.promos}
-                    onToggle={() => toggleNotification("promos")}
-                />
+                <SoonBanner>Tes choix ne sont pas encore enregistrés : les alertes arrivent dans une prochaine version.</SoonBanner>
 
-                <NotificationItem
-                    icon="heart"
-                    title="Favoris"
-                    description="Nouveautés dans tes restaurants favoris"
-                    value={notifications.favorites}
-                    onToggle={() => toggleNotification("favorites")}
-                />
+                <View>
+                    <GroupLabel>Général</GroupLabel>
+                    <View style={styles.group}>
+                        <Row k="newMenus" title="Nouveaux menus" description="Un resto ajoute un menu étudiant" />
+                        <Row k="promos" title="Promotions" description="Offres spéciales près de toi" />
+                        <Row k="favorites" title="Favoris" description="Nouveautés dans tes restos favoris" last />
+                    </View>
+                </View>
 
                 {isOwner && (
-                    <>
-                        <Text style={[styles.sectionTitle, {
-                            color: Colors.light.textSecondary,
-                            marginTop: 32
-                        }]}>GÉRANT</Text>
-
-                        <NotificationItem
-                            icon="star"
-                            title="Nouveaux avis"
-                            description="Alerte pour les avis sur tes restaurants"
-                            value={notifications.reviews}
-                            onToggle={() => toggleNotification("reviews")}
-                        />
-
-                        <NotificationItem
-                            icon="stats-chart"
-                            title="Statistiques"
-                            description="Rapport hebdomadaire de performances"
-                            value={notifications.stats}
-                            onToggle={() => toggleNotification("stats")}
-                        />
-
-                        <NotificationItem
-                            icon="card"
-                            title="Abonnement"
-                            description="Rappels d'expiration d'abonnement"
-                            value={notifications.subscription}
-                            onToggle={() => toggleNotification("subscription")}
-                        />
-                    </>
+                    <View>
+                        <GroupLabel>Gérant</GroupLabel>
+                        <View style={styles.group}>
+                            <Row k="reviews" title="Nouveaux avis" description="Un étudiant note ton resto" />
+                            <Row k="stats" title="Statistiques" description="Le résumé de ta semaine" />
+                            <Row k="subscription" title="Abonnement" description="Rappel avant la fin de ton abonnement" last />
+                        </View>
+                    </View>
                 )}
 
-                <View
-                    style={[
-                        styles.infoBox,
-                        {backgroundColor: `${Colors.light.primary}10`, borderColor: `${Colors.light.primary}30`},
-                    ]}
-                >
-                    <Ionicons name="information-circle" size={20} color={Colors.light.primary}/>
-                    <Text style={[styles.infoText, {color: Colors.light.primary}]}>
-                        Les notifications push seront activées dans une prochaine mise à jour
-                    </Text>
-                </View>
+                <Text style={styles.footnote}>Les notifications sont aussi réglables dans les réglages de ton téléphone.</Text>
             </ScrollView>
         </SafeAreaView>
     )
@@ -142,67 +76,34 @@ export default function NotificationsScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-    },
-    backButton: {
-        width: 40,
-        height: 40,
-        justifyContent: "center",
-        alignItems: "center",
+        backgroundColor: palette.paper,
     },
     content: {
-        padding: 20,
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 40,
+        gap: 22,
     },
-    sectionTitle: {
-        fontSize: 12,
-        fontWeight: "700",
-        letterSpacing: 1,
-        marginBottom: 12,
-        marginLeft: 4,
+    group: {
+        backgroundColor: palette.white,
+        borderRadius: radius.xl,
+        paddingHorizontal: 16,
+        paddingVertical: 4,
     },
-    notificationItem: {
+    row: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
-        padding: 16,
-        borderRadius: 12,
-        borderWidth: 1,
-        marginBottom: 8,
+        gap: 14,
+        paddingVertical: 14,
     },
-    notificationLeft: {
-        flexDirection: "row",
-        alignItems: "center",
-        flex: 1,
-        gap: 12,
+    rowBorder: {
+        borderBottomWidth: 1,
+        borderBottomColor: palette.lineSoft,
     },
-    iconContainer: {
-        width: 40,
-        height: 40,
-        borderRadius: 10,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    notificationText: {
-        flex: 1,
-    },
-    notificationTitle: {
-        fontSize: 16,
-        fontWeight: "500",
-        marginBottom: 2,
-    },
-    notificationDescription: {
+    footnote: {
+        fontFamily: fonts.medium,
         fontSize: 13,
-    },
-    infoBox: {
-        flexDirection: "row",
-        gap: 12,
-        padding: 16,
-        borderRadius: 12,
-        borderWidth: 1,
-        marginTop: 24,
-    },
-    infoText: {
-        flex: 1,
-        fontSize: 14,
-        lineHeight: 20,
+        color: palette.muted,
+        marginHorizontal: 4,
     },
 })

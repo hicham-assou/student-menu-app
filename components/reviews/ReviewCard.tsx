@@ -1,11 +1,11 @@
-"use client"
-import { View, Text, StyleSheet, TouchableOpacity, Image } from "react-native"
+import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import type { Review } from "@/types"
-import { Colors } from "@/constants/Colors"
 import { deleteReview } from "@/lib/reviews"
 import { useAuth } from "@/contexts/AuthContext"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
+import { fonts, palette, radius, type } from "@/constants/theme"
+import { InitialsAvatar, Stars } from "@/components/ui/kit"
 
 interface ReviewCardProps {
     review: Review
@@ -13,92 +13,75 @@ interface ReviewCardProps {
     onEdit?: () => void
 }
 
+// Teintes d'avatar (choisies d'après le nom, pour rester stables)
+const AVATAR_TINTS = [
+    { bg: "#DCD9F0", fg: "#3D3880" },
+    { bg: "#D5E3CF", fg: "#2F5A2A" },
+    { bg: "#F6D7C8", fg: "#8A3A1F" },
+    { bg: "#CFE3EE", fg: "#24597A" },
+    { bg: "#F7E7B0", fg: "#6B4E00" },
+]
+
+export function formatRelativeDate(dateString: string) {
+    const date = new Date(dateString)
+    const days = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24))
+    if (days <= 0) return "Aujourd'hui"
+    if (days === 1) return "Hier"
+    if (days < 7) return `Il y a ${days} jours`
+    if (days < 30) return `Il y a ${Math.floor(days / 7)} sem.`
+    if (days < 365) return `Il y a ${Math.floor(days / 30)} mois`
+    return `Il y a ${Math.floor(days / 365)} an${Math.floor(days / 365) > 1 ? "s" : ""}`
+}
+
 export function ReviewCard({ review, onDeleted, onEdit }: ReviewCardProps) {
     const { user } = useAuth()
-    const colors = Colors.light
     const isOwnReview = user?.id === review.user_id
+    const name = review.user?.full_name || "Utilisateur"
+    const tint = AVATAR_TINTS[name.length % AVATAR_TINTS.length]
 
     const handleDelete = () => {
-        CustomAlertManager.alert(
-            "Supprimer l'avis",
-            "Es-tu sûr de vouloir supprimer cet avis ?", "confirm", [
+        CustomAlertManager.alert("Supprimer l'avis", "Es-tu sûr de vouloir supprimer cet avis ?", "confirm", [
             { text: "Annuler", style: "cancel" },
             {
                 text: "Supprimer",
                 style: "destructive",
                 onPress: async () => {
                     const success = await deleteReview(review.id)
-                    if (success && onDeleted) {
-                        onDeleted()
-                    }
+                    if (success && onDeleted) onDeleted()
                 },
             },
         ])
     }
 
-    const formatDate = (dateString: string) => {
-        const date = new Date(dateString)
-        const now = new Date()
-        const diff = now.getTime() - date.getTime()
-        const days = Math.floor(diff / (1000 * 60 * 60 * 24))
-
-        if (days === 0) return "Aujourd'hui"
-        if (days === 1) return "Hier"
-        if (days < 7) return `Il y a ${days} jours`
-        if (days < 30) return `Il y a ${Math.floor(days / 7)} sem.`
-        if (days < 365) return `Il y a ${Math.floor(days / 30)} mois`
-        return `Il y a ${Math.floor(days / 365)} ans`
-    }
-
-    const getInitials = (name?: string) => {
-        if (!name) return "?"
-        const parts = name.split(" ")
-        if (parts.length >= 2) {
-            return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-        }
-        return name[0].toUpperCase()
-    }
-
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <View style={styles.userInfo}>
-                    {review.user?.avatar_url ? (
-                        <Image source={{ uri: review.user.avatar_url }} style={styles.avatar} />
-                    ) : (
-                        <View style={[styles.avatarPlaceholder, { backgroundColor: colors.primary }]}>
-                            <Text style={styles.avatarText}>{getInitials(review.user?.full_name)}</Text>
-                        </View>
-                    )}
-                    <View style={styles.userDetails}>
-                        <Text style={[styles.userName, { color: colors.text }]}>
-                            {review.user?.full_name || "Utilisateur"}
-                        </Text>
-                        <Text style={[styles.date, { color: colors.textSecondary }]}>
-                            {formatDate(review.created_at)}
-                        </Text>
-                    </View>
+                {review.user?.avatar_url ? (
+                    <Image source={{ uri: review.user.avatar_url }} style={styles.avatar} />
+                ) : (
+                    <InitialsAvatar name={name} size={40} bg={tint.bg} fg={tint.fg} />
+                )}
+                <View style={styles.userDetails}>
+                    <Text style={type.bodyStrong} numberOfLines={1}>
+                        {name}
+                        {isOwnReview ? <Text style={{ color: palette.muted, fontFamily: fonts.medium }}> · toi</Text> : null}
+                    </Text>
+                    <Text style={type.caption}>{formatRelativeDate(review.created_at)}</Text>
                 </View>
-
-                <View style={styles.ratingBadge}>
-                    <Ionicons name="star" size={12} color="#F59E0B" />
-                    <Text style={styles.ratingBadgeText}>{review.rating.toFixed(1)}</Text>
-                </View>
+                <Stars rating={review.rating} size={14} />
             </View>
 
-            {review.comment ? (
-                <Text style={[styles.comment, { color: colors.text }]}>{review.comment}</Text>
-            ) : null}
+            {review.comment ? <Text style={styles.comment}>{review.comment}</Text> : null}
 
             {isOwnReview && (
                 <View style={styles.actions}>
-                    <TouchableOpacity onPress={onEdit} style={styles.actionButton} activeOpacity={0.7}>
-                        <Ionicons name="create-outline" size={16} color={colors.primary} />
-                        <Text style={[styles.actionText, { color: colors.primary }]}>Modifier</Text>
+                    <TouchableOpacity onPress={onEdit} style={styles.actionEdit} activeOpacity={0.7} accessibilityRole="button">
+                        <Ionicons name="create-outline" size={16} color={palette.ink} />
+                        <Text style={styles.actionText}>Modifier</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={handleDelete} style={styles.actionButton} activeOpacity={0.7}>
-                        <Ionicons name="trash-outline" size={16} color="#EF4444" />
-                        <Text style={[styles.actionText, { color: "#EF4444" }]}>Supprimer</Text>
+                    <TouchableOpacity onPress={handleDelete} style={styles.actionDelete} activeOpacity={0.7} accessibilityRole="button">
+                        <Ionicons name="trash-outline" size={16} color={palette.tomatoDark} />
+                        <Text style={[styles.actionText, { color: palette.tomatoDark }]}>Supprimer</Text>
                     </TouchableOpacity>
                 </View>
             )}
@@ -108,90 +91,57 @@ export function ReviewCard({ review, onDeleted, onEdit }: ReviewCardProps) {
 
 const styles = StyleSheet.create({
     container: {
-        backgroundColor: "#FFFFFF",
+        backgroundColor: palette.white,
         padding: 16,
-        borderRadius: 18,
-        marginBottom: 12,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 8,
-        elevation: 1,
+        borderRadius: radius.xl,
+        gap: 10,
     },
     header: {
         flexDirection: "row",
-        justifyContent: "space-between",
         alignItems: "center",
-    },
-    userInfo: {
-        flexDirection: "row",
-        alignItems: "center",
-        flex: 1,
+        gap: 10,
     },
     avatar: {
-        width: 42,
-        height: 42,
-        borderRadius: 21,
-        marginRight: 12,
-    },
-    avatarPlaceholder: {
-        width: 42,
-        height: 42,
-        borderRadius: 21,
-        marginRight: 12,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    avatarText: {
-        color: "#FFFFFF",
-        fontSize: 16,
-        fontWeight: "700",
+        width: 40,
+        height: 40,
+        borderRadius: 20,
     },
     userDetails: {
         flex: 1,
-    },
-    userName: {
-        fontSize: 15,
-        fontWeight: "700",
-        marginBottom: 2,
-    },
-    date: {
-        fontSize: 12.5,
-    },
-    ratingBadge: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 3,
-        backgroundColor: "#FEF3C7",
-        paddingHorizontal: 9,
-        paddingVertical: 5,
-        borderRadius: 20,
-    },
-    ratingBadgeText: {
-        fontSize: 12.5,
-        fontWeight: "700",
-        color: "#B45309",
+        minWidth: 0,
     },
     comment: {
+        fontFamily: fonts.regular,
         fontSize: 14.5,
         lineHeight: 21,
-        marginTop: 12,
+        color: palette.ink,
     },
     actions: {
         flexDirection: "row",
-        gap: 18,
-        marginTop: 14,
-        paddingTop: 12,
+        gap: 8,
+        paddingTop: 10,
         borderTopWidth: 1,
-        borderTopColor: "#F2EEE9",
+        borderTopColor: palette.lineSoft,
     },
-    actionButton: {
+    actionEdit: {
+        height: 40,
+        paddingHorizontal: 12,
+        borderRadius: radius.sm,
+        backgroundColor: palette.paper,
         flexDirection: "row",
         alignItems: "center",
-        gap: 5,
+        gap: 6,
+    },
+    actionDelete: {
+        height: 40,
+        paddingHorizontal: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
     },
     actionText: {
-        fontSize: 13.5,
-        fontWeight: "600",
+        fontFamily: fonts.semibold,
+        fontSize: 14,
+        color: palette.ink,
     },
 })

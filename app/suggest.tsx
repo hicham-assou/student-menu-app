@@ -1,23 +1,17 @@
-import { useState, type ReactNode } from "react"
-import {
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
-} from "react-native"
+import { useState } from "react"
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
-import { Stack, useLocalSearchParams, useRouter } from "expo-router"
+import { useLocalSearchParams, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
-import { Colors } from "@/constants/Colors"
 import { useAuth } from "@/contexts/AuthContext"
 import { submitSuggestion } from "@/lib/suggestions"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
+import { Input } from "@/components/ui/Input"
+import { Button } from "@/components/ui/Button"
+import { ScreenHeader, Segmented } from "@/components/ui/kit"
+import { fonts, palette, radius } from "@/constants/theme"
 
-const colors = Colors.light
+type Mode = "new" | "correction"
 
 export default function SuggestScreen() {
     const router = useRouter()
@@ -28,7 +22,10 @@ export default function SuggestScreen() {
         restaurantName?: string
     }>()
 
-    const isCorrection = params.type === "correction"
+    const [mode, setMode] = useState<Mode>(params.type === "correction" ? "correction" : "new")
+    const isCorrection = mode === "correction"
+    // Correction lancée depuis une fiche : le resto est déjà connu
+    const knownRestaurant = isCorrection && !!params.restaurantId
 
     const [name, setName] = useState("")
     const [address, setAddress] = useState("")
@@ -39,6 +36,10 @@ export default function SuggestScreen() {
 
     const handleSubmit = async () => {
         if (isCorrection) {
+            if (!knownRestaurant && !name.trim()) {
+                CustomAlertManager.alert("Oups", "Indique le nom du resto concerné.", "error")
+                return
+            }
             if (!message.trim()) {
                 CustomAlertManager.alert("Oups", "Décris l'erreur que tu as remarquée.", "error")
                 return
@@ -53,8 +54,8 @@ export default function SuggestScreen() {
         setLoading(true)
         const ok = await submitSuggestion({
             type: isCorrection ? "correction" : "new",
-            restaurant_id: params.restaurantId ?? null,
-            restaurant_name: isCorrection ? params.restaurantName : name.trim(),
+            restaurant_id: knownRestaurant ? params.restaurantId : null,
+            restaurant_name: knownRestaurant ? params.restaurantName : name.trim(),
             address: address.trim() || undefined,
             city: city.trim() || undefined,
             message: message.trim() || undefined,
@@ -64,7 +65,7 @@ export default function SuggestScreen() {
 
         if (ok) {
             CustomAlertManager.alert(
-                "Merci ! 🙌",
+                "Merci !",
                 isCorrection
                     ? "Ton signalement a bien été envoyé. On vérifie ça au plus vite."
                     : "Ta suggestion a bien été envoyée. Merci d'enrichir Stud'Table !",
@@ -77,183 +78,142 @@ export default function SuggestScreen() {
     }
 
     return (
-        <SafeAreaView style={styles.container} edges={["bottom"]}>
-            <Stack.Screen
-                options={{ title: isCorrection ? "Signaler une erreur" : "Suggérer un resto", headerBackTitle: "Retour" }}
-            />
+        <SafeAreaView style={styles.container}>
             <KeyboardAvoidingView
                 style={{ flex: 1 }}
                 behavior={Platform.OS === "ios" ? "padding" : "height"}
                 keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
             >
-                <ScrollView
-                    contentContainerStyle={styles.content}
-                    keyboardShouldPersistTaps="handled"
-                    showsVerticalScrollIndicator={false}
-                >
-                    <View style={styles.iconCircle}>
-                        <Ionicons name={isCorrection ? "flag" : "add-circle"} size={28} color={colors.primary} />
-                    </View>
-                    <Text style={styles.title}>
-                        {isCorrection ? "Signaler une erreur" : "Suggérer un restaurant"}
-                    </Text>
-                    <Text style={styles.subtitle}>
-                        {isCorrection
-                            ? `Quelque chose est faux sur « ${params.restaurantName ?? "ce resto"} » ? Dis-nous quoi.`
-                            : "Un bon plan étudiant manque à l'appel ? Aide-nous à compléter la carte."}
-                    </Text>
+                <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                    <ScreenHeader
+                        title={isCorrection ? "Une info à corriger ?" : "Un bon plan à partager ?"}
+                        subtitle={
+                            isCorrection
+                                ? knownRestaurant
+                                    ? `Quelque chose est faux sur « ${params.restaurantName ?? "ce resto"} » ? Dis-nous quoi.`
+                                    : "Dis-nous quel resto et ce qui ne va pas."
+                                : "Dis-nous où, on contacte le resto pour l'ajouter."
+                        }
+                    />
 
-                    {!isCorrection && (
-                        <>
-                            <Field label="Nom du restaurant *">
-                                <TextInput
-                                    style={styles.input}
-                                    value={name}
-                                    onChangeText={setName}
-                                    placeholder="Ex : Chez Ali"
-                                    placeholderTextColor="#A8A29E"
-                                />
-                            </Field>
-                            <Field label="Adresse">
-                                <TextInput
-                                    style={styles.input}
-                                    value={address}
-                                    onChangeText={setAddress}
-                                    placeholder="Ex : Chaussée d'Ixelles 120"
-                                    placeholderTextColor="#A8A29E"
-                                />
-                            </Field>
-                            <Field label="Ville *">
-                                <TextInput
-                                    style={styles.input}
-                                    value={city}
-                                    onChangeText={setCity}
-                                    placeholder="Ex : Ixelles"
-                                    placeholderTextColor="#A8A29E"
-                                />
-                            </Field>
-                        </>
+                    {!knownRestaurant && (
+                        <Segmented<Mode>
+                            options={[
+                                { value: "new", label: "Nouveau resto" },
+                                { value: "correction", label: "Corriger une info" },
+                            ]}
+                            value={mode}
+                            onChange={setMode}
+                        />
                     )}
 
-                    <Field label={isCorrection ? "Que faut-il corriger ? *" : "Infos utiles (menu, prix…)"}>
-                        <TextInput
-                            style={[styles.input, styles.textArea]}
+                    <View style={styles.form}>
+                        {!knownRestaurant && (
+                            <Input label="Nom du restaurant" required value={name} onChangeText={setName} placeholder="Ex : Chez Ali" />
+                        )}
+
+                        {!isCorrection && (
+                            <View style={styles.twoCols}>
+                                <View style={{ flex: 1.6 }}>
+                                    <Input
+                                        label="Adresse"
+                                        value={address}
+                                        onChangeText={setAddress}
+                                        placeholder="Ex : Ch. d'Ixelles 120"
+                                    />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Input label="Ville" required value={city} onChangeText={setCity} placeholder="Ixelles" />
+                                </View>
+                            </View>
+                        )}
+
+                        <Input
+                            label={isCorrection ? "Que faut-il corriger ?" : "Ce que tu sais"}
+                            required={isCorrection}
+                            labelHint={isCorrection ? undefined : "(menu, prix…)"}
                             value={message}
                             onChangeText={setMessage}
                             placeholder={
-                                isCorrection
-                                    ? "Ex : le menu étudiant est à 8€, pas 7€"
-                                    : "Ex : menu étudiant à 6,50€ le midi"
+                                isCorrection ? "Ex : le menu étudiant est à 8 €, pas 7 €" : "Ex : menu étudiant à 6,50 € le midi"
                             }
-                            placeholderTextColor="#A8A29E"
                             multiline
                         />
-                    </Field>
 
-                    <Field label="Ton email (optionnel)">
-                        <TextInput
-                            style={styles.input}
+                        <Input
+                            label="Ton e-mail"
+                            labelHint="(optionnel)"
                             value={email}
                             onChangeText={setEmail}
-                            placeholder="pour qu'on puisse te recontacter"
-                            placeholderTextColor="#A8A29E"
+                            placeholder="Pour qu'on puisse te recontacter"
                             autoCapitalize="none"
                             keyboardType="email-address"
                         />
-                    </Field>
 
-                    <TouchableOpacity
-                        onPress={handleSubmit}
-                        disabled={loading}
-                        style={[styles.submitBtn, loading && { opacity: 0.6 }]}
-                        activeOpacity={0.85}
-                    >
-                        <Text style={styles.submitText}>{loading ? "Envoi…" : "Envoyer"}</Text>
-                    </TouchableOpacity>
+                        <Button
+                            title={isCorrection ? "Envoyer le signalement" : "Envoyer la suggestion"}
+                            iconRight="arrow-forward"
+                            onPress={handleSubmit}
+                            loading={loading}
+                        />
+                    </View>
+
+                    <View style={styles.note}>
+                        <View style={styles.noteIcon}>
+                            <Ionicons name="checkmark" size={18} color={palette.ink} />
+                        </View>
+                        <Text style={styles.noteText}>
+                            On vérifie chaque suggestion avant de l'ajouter. Les restos n'apparaissent qu'avec un vrai menu étudiant.
+                        </Text>
+                    </View>
                 </ScrollView>
             </KeyboardAvoidingView>
         </SafeAreaView>
     )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <View style={styles.field}>
-            <Text style={styles.label}>{label}</Text>
-            {children}
-        </View>
-    )
-}
-
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: colors.background,
+        backgroundColor: palette.paper,
     },
     content: {
-        padding: 20,
+        paddingHorizontal: 16,
+        paddingTop: 12,
         paddingBottom: 40,
+        gap: 20,
     },
-    iconCircle: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: "#FFF1E8",
+    form: {
+        gap: 14,
+    },
+    twoCols: {
+        flexDirection: "row",
+        gap: 10,
+    },
+    note: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 12,
+        padding: 14,
+        borderRadius: radius.lg,
+        backgroundColor: palette.white,
+        borderWidth: 1,
+        borderStyle: "dashed",
+        borderColor: palette.switchOff,
+    },
+    noteIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: 11,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
         justifyContent: "center",
-        alignItems: "center",
-        alignSelf: "center",
-        marginTop: 8,
-        marginBottom: 14,
     },
-    title: {
-        fontSize: 22,
-        fontWeight: "800",
-        color: colors.text,
-        textAlign: "center",
-        letterSpacing: -0.4,
-    },
-    subtitle: {
-        fontSize: 14.5,
-        color: colors.textSecondary,
-        textAlign: "center",
-        lineHeight: 21,
-        marginTop: 6,
-        marginBottom: 24,
-    },
-    field: {
-        marginBottom: 16,
-    },
-    label: {
-        fontSize: 13.5,
-        fontWeight: "700",
-        color: colors.text,
-        marginBottom: 7,
-    },
-    input: {
-        backgroundColor: "#FFFFFF",
-        borderWidth: 1.5,
-        borderColor: colors.border,
-        borderRadius: 14,
-        paddingHorizontal: 14,
-        paddingVertical: 13,
-        fontSize: 15,
-        color: colors.text,
-    },
-    textArea: {
-        minHeight: 96,
-        textAlignVertical: "top",
-        paddingTop: 13,
-    },
-    submitBtn: {
-        backgroundColor: colors.primary,
-        borderRadius: 16,
-        paddingVertical: 16,
-        alignItems: "center",
-        marginTop: 8,
-    },
-    submitText: {
-        color: "#FFFFFF",
-        fontSize: 16,
-        fontWeight: "700",
+    noteText: {
+        flex: 1,
+        fontFamily: fonts.medium,
+        fontSize: 13,
+        lineHeight: 19,
+        color: palette.body,
     },
 })

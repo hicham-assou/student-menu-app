@@ -1,10 +1,12 @@
 import {
-    Dimensions,
+    ActivityIndicator,
+    Animated,
     Image,
     Keyboard,
     KeyboardAvoidingView,
     Linking,
     Platform,
+    Pressable,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -12,11 +14,11 @@ import {
     TouchableOpacity,
     View,
 } from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
-import { useCallback, useEffect, useRef, useState } from "react"
-import { Colors } from "@/constants/Colors"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import MapView from "react-native-maps"
 import { useAuth } from "@/contexts/AuthContext"
 import { useRestaurantStore } from "@/stores/restaurants"
 import { isFavorite as checkFavorite, toggleFavorite } from "@/lib/favorites"
@@ -28,35 +30,24 @@ import { ReviewForm } from "@/components/reviews/ReviewForm"
 import { ReviewCard } from "@/components/reviews/ReviewCard"
 import { SubscriptionCard } from "@/components/restaurant/SubscriptionCard"
 import { AuthModal } from "@/components/ui/AutoModal"
-import { useNavigation } from "expo-router"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
+import { RestaurantVisual } from "@/components/ui/CategoryArt"
+import { LineIcon } from "@/components/ui/LineIcon"
+import { etiquetteMapStyle } from "@/constants/mapStyle"
+import { formatEuro, OpenStatus, Tag } from "@/components/ui/kit"
 import type { Restaurant, Review } from "@/types"
-import { LinearGradient } from "expo-linear-gradient"
-import { getCategory, getTag, DAY_ORDER, DAY_SHORT } from "@/constants/discovery"
-import { getOpenStatus, hasAnyHours, formatPeriods } from "@/lib/hours"
-import { formatPrice, priceToNumber } from "@/lib/price"
+import { getCategory, getTag, DAY_LABELS, DAY_ORDER } from "@/constants/discovery"
+import { hasAnyHours, formatPeriods } from "@/lib/hours"
+import { priceToNumber } from "@/lib/price"
+import { fonts, palette, radius, shadow, type } from "@/constants/theme"
 
-const { width } = Dimensions.get("window")
-const MENU_CARD_WIDTH = width * 0.66
-const MENU_CARD_SPACING = 12
-
-const palette = {
-    orange: "#F97316",
-    orangeSoft: "#FFF1E8",
-    amber: "#F59E0B",
-    amberSoft: "#FEF3C7",
-    gray200: "#ECE7E1",
-    gray400: "#A8A29E",
-    gray500: "#78716C",
-    white: "#FFFFFF",
-    red: "#EF4444",
-}
+// Hauteur de la photo en haut de la fiche
+const HERO_HEIGHT = 300
 
 export default function RestaurantDetailScreen() {
-    const colors = Colors.light
     const { id } = useLocalSearchParams<{ id: string }>()
     const router = useRouter()
-    const navigation = useNavigation()
+    const insets = useSafeAreaInsets()
     const { user } = useAuth()
 
     const [restaurant, setRestaurant] = useState<Restaurant | null>(null)
@@ -69,10 +60,12 @@ export default function RestaurantDetailScreen() {
     const [showAuthModal, setShowAuthModal] = useState(false)
     const [showAllReviews, setShowAllReviews] = useState(false)
     const [isOwner, setIsOwner] = useState(false)
-    const [activeMenuIndex, setActiveMenuIndex] = useState(0)
 
-    const menuScrollRef = useRef<ScrollView>(null)
     const mainScrollRef = useRef<ScrollView>(null)
+    const reviewsY = useRef(0)
+    // Défilement (pour remplir l'en-tête) et petit « pop » du cœur
+    const scrollY = useRef(new Animated.Value(0)).current
+    const heartScale = useRef(new Animated.Value(1)).current
 
     const loadRestaurant = useCallback(async () => {
         if (!id) return
@@ -142,12 +135,6 @@ export default function RestaurantDetailScreen() {
     }, [loadData])
 
     useEffect(() => {
-        if (restaurant) {
-            navigation.setOptions({ title: restaurant.name })
-        }
-    }, [restaurant, navigation])
-
-    useEffect(() => {
         if (id) {
             trackEvent(id, "view")
         }
@@ -156,7 +143,7 @@ export default function RestaurantDetailScreen() {
     useEffect(() => {
         const keyboardDidShow = Keyboard.addListener("keyboardDidShow", () => {
             if (showReviewForm && mainScrollRef.current) {
-                mainScrollRef.current.scrollToEnd({ animated: true })
+                mainScrollRef.current.scrollTo({ y: reviewsY.current + 200, animated: true })
             }
         })
         return () => {
@@ -173,10 +160,21 @@ export default function RestaurantDetailScreen() {
         try {
             const newFavState = await toggleFavorite(id)
             setIsFav(newFavState)
+            if (newFavState) {
+                heartScale.setValue(0.6)
+                Animated.spring(heartScale, { toValue: 1, friction: 3, tension: 180, useNativeDriver: true }).start()
+            }
             await trackEvent(id, newFavState ? "favorite" : "unfavorite")
         } catch (error) {
             CustomAlertManager.alert("Erreur", "Impossible de modifier le favori", "error")
         }
+    }
+
+    const openReviewForm = () => {
+        setShowReviewForm(true)
+        setTimeout(() => {
+            mainScrollRef.current?.scrollTo({ y: reviewsY.current, animated: true })
+        }, 250)
     }
 
     const handleAddReview = () => {
@@ -184,10 +182,7 @@ export default function RestaurantDetailScreen() {
             setShowAuthModal(true)
             return
         }
-        setShowReviewForm(true)
-        setTimeout(() => {
-            mainScrollRef.current?.scrollToEnd({ animated: true })
-        }, 300)
+        openReviewForm()
     }
 
     const handleReviewSuccess = () => {
@@ -224,21 +219,25 @@ export default function RestaurantDetailScreen() {
         )
     }
 
-    const handleMenuScroll = (event: any) => {
-        const offsetX = event.nativeEvent.contentOffset.x
-        const index = Math.round(offsetX / (MENU_CARD_WIDTH + MENU_CARD_SPACING))
-        setActiveMenuIndex(index)
+    if (loading && !restaurant) {
+        return (
+            <SafeAreaView style={styles.loadingScreen}>
+                <View style={styles.loadingSticker}>
+                    <ActivityIndicator color={palette.ink} />
+                </View>
+                <Text style={[type.meta, { marginTop: 14 }]}>Chargement…</Text>
+            </SafeAreaView>
+        )
     }
 
-    if (loading || !restaurant) {
+    if (!restaurant) {
         return (
-            <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-                <View style={styles.loading}>
-                    <View style={styles.loadingPulse}>
-                        <Ionicons name="restaurant-outline" size={32} color={palette.orange} />
-                    </View>
-                    <Text style={{ color: colors.textSecondary, marginTop: 16, fontSize: 15 }}>Chargement...</Text>
-                </View>
+            <SafeAreaView style={styles.loadingScreen}>
+                <Text style={type.cardTitle}>Resto introuvable</Text>
+                <Text style={[type.meta, { marginTop: 6, textAlign: "center" }]}>Il a peut-être quitté l'app.</Text>
+                <TouchableOpacity style={styles.backHome} onPress={() => router.replace("/")}>
+                    <Text style={styles.backHomeText}>Retour à l'accueil</Text>
+                </TouchableOpacity>
             </SafeAreaView>
         )
     }
@@ -250,777 +249,779 @@ export default function RestaurantDetailScreen() {
     })
 
     const displayedReviews = showAllReviews ? reviews : reviews.slice(0, 3)
+    const categories = (restaurant.categories || []).map(getCategory).filter(Boolean)
+    const tags = (restaurant.tags || []).map(getTag).filter(Boolean)
+    const today = new Date().getDay()
+    const hasCoords =
+        Number.isFinite(restaurant.latitude) &&
+        Number.isFinite(restaurant.longitude) &&
+        !(restaurant.latitude === 0 && restaurant.longitude === 0)
 
-    const categories = (restaurant.categories || []).map(getCategory)
-    const tags = (restaurant.tags || []).map(getTag)
-    const openStatus = getOpenStatus(restaurant.hours)
+    // La barre d'en-tête se remplit juste avant que la photo ne disparaisse
+    const headerBarHeight = insets.top + 58
+    const headerOpacity = scrollY.interpolate({
+        inputRange: [HERO_HEIGHT - headerBarHeight - 70, HERO_HEIGHT - headerBarHeight - 10],
+        outputRange: [0, 1],
+        extrapolate: "clamp",
+    })
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={["bottom"]}>
+        <View style={styles.container}>
             <KeyboardAvoidingView
                 style={{ flex: 1 }}
                 behavior={Platform.OS === "ios" ? "padding" : "height"}
                 keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
             >
-                <ScrollView
+                <Animated.ScrollView
                     ref={mainScrollRef}
+                    onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+                    scrollEventThrottle={16}
                     showsVerticalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled"
-                    contentContainerStyle={styles.scrollContent}
+                    contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
                     refreshControl={
-                        <RefreshControl
-                            refreshing={loading}
-                            onRefresh={loadData}
-                            tintColor={palette.orange}
-                            colors={[palette.orange]}
-                        />
+                        <RefreshControl refreshing={loading} onRefresh={loadData} tintColor={palette.ink} colors={[palette.ink]} />
                     }
                 >
-                    {/* Image card */}
-                    <View style={styles.imageCard}>
-                        <Image
-                            source={{
-                                uri:
-                                    restaurant.image ||
-                                    `https://placehold.co/800x400/F97316/FFFFFF?text=${encodeURIComponent(restaurant.name)}`,
-                            }}
-                            style={styles.heroImage}
-                            resizeMode="cover"
-                        />
-                        <LinearGradient colors={["transparent", "rgba(0,0,0,0.45)"]} style={styles.imageGradient} />
+                    {/* Visuel */}
+                    <RestaurantVisual restaurant={restaurant} style={styles.hero} iconSize={132} />
 
-                        <View style={styles.imageActions}>
-                            {/* Bouton Partager retiré temporairement — à remettre après le lancement */}
-                            {isOwner && (
-                                <TouchableOpacity onPress={() => router.push(`/owner/edit/${id}`)} style={styles.imageBtn}>
-                                    <Ionicons name="create-outline" size={19} color={palette.white} />
-                                </TouchableOpacity>
+                    {/* Fiche */}
+                    <View style={styles.sheet}>
+                        <View style={styles.titleBlock}>
+                            {(categories.length > 0 || tags.length > 0) && (
+                                <View style={styles.tagsRow}>
+                                    {categories.map((c) => c && <Tag key={c.id} label={c.label} style={styles.tagOutline} />)}
+                                    {tags.map((t) => t && <Tag key={t.id} label={t.label} style={styles.tagOutline} />)}
+                                </View>
                             )}
-                            <TouchableOpacity onPress={handleToggleFavorite} style={styles.imageBtn}>
-                                <Ionicons
-                                    name={isFav ? "heart" : "heart-outline"}
-                                    size={20}
-                                    color={isFav ? palette.red : palette.white}
-                                />
-                            </TouchableOpacity>
+                            <Text style={styles.name}>{restaurant.name}</Text>
+                            <View style={styles.metaRow}>
+                                {stats.total > 0 && (
+                                    <>
+                                        <Ionicons name="star" size={15} color={palette.star} />
+                                        <Text style={styles.metaStrong}>{stats.average.toFixed(1).replace(".", ",")}</Text>
+                                        <Text style={type.meta}>· {stats.total} avis ·</Text>
+                                    </>
+                                )}
+                                <Text style={type.meta}>{restaurant.city}</Text>
+                            </View>
+                            <OpenStatus hours={restaurant.hours} variant="pill" size={14} />
                         </View>
 
-                        {stats.total > 0 && (
-                            <View style={styles.ratingPill}>
-                                <Ionicons name="star" size={13} color={palette.amber} />
-                                <Text style={styles.ratingPillScore}>{stats.average.toFixed(1)}</Text>
-                                <Text style={styles.ratingPillCount}>· {stats.total} avis</Text>
-                            </View>
-                        )}
-                    </View>
-
-                    {/* Title + address */}
-                    <View style={styles.titleBlock}>
-                        <Text style={[styles.name, { color: colors.text }]}>{restaurant.name}</Text>
-                        <View style={styles.addressRow}>
-                            <Ionicons name="location-outline" size={15} color={palette.gray500} />
-                            <Text style={styles.addressText} numberOfLines={1}>
-                                {restaurant.address}, {restaurant.city}
-                            </Text>
+                        {/* Actions */}
+                        <View style={styles.actionRow}>
+                            <ActionButton icon="navigate" label="Itinéraire" primary onPress={handleDirections} />
+                            {restaurant.phone ? <ActionButton icon="call-outline" label="Appeler" onPress={handleCall} /> : null}
+                            {restaurant.website ? <ActionButton icon="globe-outline" label="Site web" onPress={handleWebsite} /> : null}
                         </View>
 
-                        {/* Catégories + tags */}
-                        {(categories.length > 0 || tags.length > 0) && (
-                            <View style={styles.tagsRow}>
-                                {categories.map(
-                                    (c) =>
-                                        c && (
-                                            <View key={c.id} style={styles.catChip}>
-                                                <Text style={styles.catChipText}>
-                                                    {c.emoji} {c.label}
-                                                </Text>
-                                            </View>
-                                        ),
-                                )}
-                                {tags.map(
-                                    (t) =>
-                                        t && (
-                                            <View key={t.id} style={styles.tagChip}>
-                                                <Text style={styles.tagChipText}>{t.label}</Text>
-                                            </View>
-                                        ),
-                                )}
-                            </View>
-                        )}
-                    </View>
+                        {/* Abonnement (gérant uniquement) */}
+                        {isOwner && <SubscriptionCard restaurant={restaurant} />}
 
-                    {/* Action buttons */}
-                    <View style={styles.actionRow}>
-                        {restaurant.phone && (
-                            <TouchableOpacity onPress={handleCall} style={styles.actionBtnPrimary} activeOpacity={0.85}>
-                                <Ionicons name="call" size={17} color={palette.white} />
-                                <Text style={styles.actionBtnPrimaryText}>Appeler</Text>
-                            </TouchableOpacity>
-                        )}
-                        <TouchableOpacity onPress={handleDirections} style={styles.actionBtnSecondary} activeOpacity={0.85}>
-                            <Ionicons name="navigate" size={17} color={palette.orange} />
-                            <Text style={styles.actionBtnSecondaryText}>Itinéraire</Text>
-                        </TouchableOpacity>
-                    </View>
+                        {/* Menus étudiants */}
+                        {sortedMenus.length > 0 && (
+                            <View style={styles.section}>
+                                <View style={styles.sectionHead}>
+                                    <Text style={type.section}>Menus étudiants</Text>
+                                    <Text style={type.meta}>
+                                        {sortedMenus.length} menu{sortedMenus.length > 1 ? "s" : ""}
+                                    </Text>
+                                </View>
 
-                    {/* Site web */}
-                    {restaurant.website ? (
-                        <TouchableOpacity style={styles.infoCard} onPress={handleWebsite} activeOpacity={0.7}>
-                            <View style={styles.infoIcon}>
-                                <Ionicons name="globe-outline" size={20} color={palette.orange} />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={styles.infoLabel}>Site web</Text>
-                                <Text style={[styles.infoValue, { color: palette.orange }]} numberOfLines={1}>
-                                    {restaurant.website.replace(/^https?:\/\//i, "").replace(/\/$/, "")}
-                                </Text>
-                            </View>
-                            <Ionicons name="open-outline" size={18} color={palette.gray400} />
-                        </TouchableOpacity>
-                    ) : null}
-
-                    {/* Abonnement (gérant uniquement) */}
-                    {isOwner && <SubscriptionCard restaurant={restaurant} />}
-
-                    {/* Horaires */}
-                    {hasAnyHours(restaurant.hours) && (
-                        <View style={styles.infoCard}>
-                            <View style={styles.infoIcon}>
-                                <Ionicons name="time-outline" size={20} color={palette.orange} />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <View style={styles.hoursLabelRow}>
-                                    <Text style={styles.infoLabel}>Horaires</Text>
-                                    {openStatus && (
-                                        <View
-                                            style={[
-                                                styles.openPill,
-                                                { backgroundColor: openStatus.isOpen ? "#DCFCE7" : "#FEE2E2" },
-                                            ]}
-                                        >
-                                            <View
-                                                style={[
-                                                    styles.openDot,
-                                                    { backgroundColor: openStatus.isOpen ? "#16A34A" : "#DC2626" },
-                                                ]}
-                                            />
-                                            <Text
-                                                style={[
-                                                    styles.openPillText,
-                                                    { color: openStatus.isOpen ? "#15803D" : "#B91C1C" },
-                                                ]}
-                                            >
-                                                {openStatus.isOpen ? "Ouvert" : "Fermé"}
-                                                {openStatus.detail ? ` · ${openStatus.detail}` : ""}
+                                {sortedMenus.map((item, index) => (
+                                    <View key={index} style={[styles.ticket, shadow.soft]}>
+                                        <View style={styles.ticketBody}>
+                                            {item.image_url ? (
+                                                <Image source={{ uri: item.image_url }} style={styles.ticketImage} resizeMode="cover" />
+                                            ) : null}
+                                            <Text style={styles.ticketTitle} numberOfLines={3}>
+                                                {item.title}
                                             </Text>
                                         </View>
-                                    )}
+                                        <View style={styles.ticketStub}>
+                                            <View style={[styles.notch, { top: -9 }]} />
+                                            <View style={[styles.notch, { bottom: -9 }]} />
+                                            <Text style={styles.ticketPrice} adjustsFontSizeToFit numberOfLines={1}>
+                                                {formatEuro(item.price)}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                ))}
+
+                                <View style={styles.conditions}>
+                                    <Ionicons name="card-outline" size={20} color={palette.mustardDark} style={{ marginTop: 1 }} />
+                                    <Text style={styles.conditionsText}>
+                                        <Text style={{ fontFamily: fonts.bold }}>Conditions{"\n"}</Text>
+                                        {restaurant.student_menu_conditions?.trim() ||
+                                            "Présente ta carte étudiante pour bénéficier de ces prix."}
+                                    </Text>
                                 </View>
-                                <View style={styles.hoursList}>
-                                    {DAY_ORDER.map((d) => {
-                                        const isToday = new Date().getDay() === d
+                            </View>
+                        )}
+
+                        {/* Horaires */}
+                        {hasAnyHours(restaurant.hours) && (
+                            <View style={styles.section}>
+                                <Text style={type.section}>Horaires</Text>
+                                <View style={styles.hoursCard}>
+                                    {DAY_ORDER.map((d, i) => {
+                                        const isToday = today === d
+                                        const periods = restaurant.hours?.[d]
+                                        const closed = !periods || periods.length === 0
                                         return (
-                                            <View key={d} style={styles.hoursDayRow}>
-                                                <Text style={[styles.hoursDay, isToday && styles.hoursToday]}>
-                                                    {DAY_SHORT[d]}
-                                                </Text>
-                                                <Text style={[styles.hoursVal, isToday && styles.hoursToday]}>
-                                                    {formatPeriods(restaurant.hours?.[d])}
+                                            <View
+                                                key={d}
+                                                style={[
+                                                    styles.hoursRow,
+                                                    i < DAY_ORDER.length - 1 && !isToday && styles.hoursRowBorder,
+                                                    isToday && styles.hoursToday,
+                                                ]}
+                                            >
+                                                <View style={styles.hoursDayWrap}>
+                                                    <Text style={[styles.hoursDay, isToday && styles.hoursStrong]}>{DAY_LABELS[d]}</Text>
+                                                    {isToday && (
+                                                        <View style={styles.todayBadge}>
+                                                            <Text style={styles.todayBadgeText}>Aujourd'hui</Text>
+                                                        </View>
+                                                    )}
+                                                </View>
+                                                <Text
+                                                    style={[
+                                                        styles.hoursVal,
+                                                        isToday && styles.hoursStrong,
+                                                        closed && !isToday && { color: palette.muted },
+                                                    ]}
+                                                >
+                                                    {formatPeriods(periods).replace(/ - /g, " – ")}
                                                 </Text>
                                             </View>
                                         )
                                     })}
                                 </View>
                             </View>
-                        </View>
-                    )}
+                        )}
 
-                    {/* Menus étudiants */}
-                    {sortedMenus.length > 0 && (
+                        {/* À propos */}
                         <View style={styles.section}>
+                            <Text style={type.section}>À propos</Text>
+                            {restaurant.description ? <Text style={styles.descText}>{restaurant.description}</Text> : null}
+                            <View style={styles.placeCard}>
+                                {hasCoords ? (
+                                    <Pressable
+                                        onPress={handleDirections}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Ouvrir l'itinéraire"
+                                        style={styles.miniMap}
+                                    >
+                                        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                                            <MapView
+                                                style={StyleSheet.absoluteFill}
+                                                initialRegion={{
+                                                    latitude: restaurant.latitude,
+                                                    longitude: restaurant.longitude,
+                                                    latitudeDelta: 0.006,
+                                                    longitudeDelta: 0.006,
+                                                }}
+                                                liteMode
+                                                cacheEnabled={Platform.OS === "ios"}
+                                                scrollEnabled={false}
+                                                zoomEnabled={false}
+                                                rotateEnabled={false}
+                                                pitchEnabled={false}
+                                                toolbarEnabled={false}
+                                                showsPointsOfInterest={false}
+                                                showsBuildings={false}
+                                                showsCompass={false}
+                                                userInterfaceStyle="light"
+                                                customMapStyle={etiquetteMapStyle}
+                                            />
+                                        </View>
+                                        {/* Épingle posée au centre (la carte est centrée sur le resto) */}
+                                        <View pointerEvents="none" style={styles.miniPinWrap}>
+                                            <View style={styles.miniPinHalo} />
+                                            <View style={styles.miniPin}>
+                                                <View style={styles.miniPinDot} />
+                                            </View>
+                                        </View>
+                                    </Pressable>
+                                ) : null}
+                                <View style={styles.addressRow}>
+                                    <Ionicons name="location-outline" size={20} color={palette.ink} />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={type.bodyMedium}>{restaurant.address}</Text>
+                                        <Text style={type.meta}>{restaurant.city}</Text>
+                                    </View>
+                                    <TouchableOpacity onPress={handleDirections} style={styles.smallBtn} accessibilityRole="button">
+                                        <LineIcon name="navigation" size={15} color={palette.ink} />
+                                        <Text style={styles.smallBtnText}>Y aller</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+                        </View>
+
+                        {/* Avis */}
+                        <View style={styles.section} onLayout={(e) => (reviewsY.current = e.nativeEvent.layout.y)}>
                             <View style={styles.sectionHead}>
-                                <Text style={[styles.sectionTitle, { color: colors.text }]}>Menus étudiants</Text>
-                                <Text style={styles.sectionCount}>
-                                    {sortedMenus.length} menu{sortedMenus.length > 1 ? "s" : ""}
-                                </Text>
+                                <Text style={type.section}>Avis</Text>
+                                {!showReviewForm && (
+                                    <TouchableOpacity onPress={handleAddReview} style={styles.outlineBtn} accessibilityRole="button">
+                                        <Ionicons name="create-outline" size={16} color={palette.ink} />
+                                        <Text style={styles.outlineBtnText}>{userReview ? "Modifier mon avis" : "Écrire un avis"}</Text>
+                                    </TouchableOpacity>
+                                )}
                             </View>
 
-                            <ScrollView
-                                ref={menuScrollRef}
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                snapToInterval={MENU_CARD_WIDTH + MENU_CARD_SPACING}
-                                decelerationRate="fast"
-                                contentContainerStyle={styles.menuCarousel}
-                                onScroll={handleMenuScroll}
-                                scrollEventThrottle={16}
-                            >
-                                {sortedMenus.map((item, index) => (
-                                    <View key={index} style={styles.menuCard}>
-                                        {item.image_url ? (
-                                            <View style={styles.menuImageWrap}>
-                                                <Image source={{ uri: item.image_url }} style={styles.menuImage} resizeMode="cover" />
-                                                <View style={styles.menuPriceFloat}>
-                                                    <Text style={styles.menuPriceFloatText}>{formatPrice(item.price)}</Text>
-                                                </View>
-                                            </View>
-                                        ) : (
-                                            <View style={[styles.menuImageWrap, styles.menuPlaceholder]}>
-                                                <Ionicons name="fast-food-outline" size={34} color={palette.orange} />
-                                                <View style={styles.menuPriceFloat}>
-                                                    <Text style={styles.menuPriceFloatText}>{formatPrice(item.price)}</Text>
-                                                </View>
-                                            </View>
-                                        )}
-                                        <View style={styles.menuBody}>
-                                            <Text style={[styles.menuTitle, { color: colors.text }]} numberOfLines={2}>
-                                                {item.title}
-                                            </Text>
-                                        </View>
-                                    </View>
-                                ))}
-                            </ScrollView>
+                            {stats.total > 0 && (
+                                <ReviewStats average={stats.average} total={stats.total} distribution={stats.distribution} />
+                            )}
 
-                            {sortedMenus.length > 1 && (
-                                <View style={styles.dotRow}>
-                                    {sortedMenus.map((_, i) => (
-                                        <View
-                                            key={i}
-                                            style={[
-                                                styles.dot,
-                                                i === activeMenuIndex
-                                                    ? { backgroundColor: palette.orange, width: 18 }
-                                                    : { backgroundColor: palette.gray200, width: 7 },
-                                            ]}
-                                        />
-                                    ))}
+                            {showReviewForm && (
+                                <ReviewForm
+                                    restaurantId={id!}
+                                    restaurantName={restaurant.name}
+                                    existingReview={userReview}
+                                    onSuccess={handleReviewSuccess}
+                                    onCancel={() => setShowReviewForm(false)}
+                                />
+                            )}
+
+                            {reviews.length === 0 && !showReviewForm && (
+                                <View style={styles.noReviews}>
+                                    <View style={styles.noReviewsIcon}>
+                                        <Ionicons name="chatbubble-ellipses-outline" size={28} color={palette.ink} />
+                                    </View>
+                                    <Text style={type.subTitle}>Aucun avis pour le moment</Text>
+                                    <Text style={type.meta}>Sois le premier à partager ton expérience.</Text>
                                 </View>
                             )}
 
-                            <View style={styles.cardHint}>
-                                <Ionicons name="card-outline" size={17} color={palette.orange} />
-                                <Text style={styles.cardHintText}>
-                                    Présente ta carte étudiante pour bénéficier de ces prix
-                                </Text>
-                            </View>
-                        </View>
-                    )}
+                            {displayedReviews.map((review) => (
+                                <ReviewCard key={review.id} review={review} onDeleted={loadReviews} onEdit={openReviewForm} />
+                            ))}
 
-                    {/* À propos */}
-                    {restaurant.description && (
-                        <View style={styles.section}>
-                            <Text style={[styles.sectionTitle, { color: colors.text }]}>À propos</Text>
-                            <Text style={styles.descText}>{restaurant.description}</Text>
+                            {reviews.length > 3 && (
+                                <TouchableOpacity
+                                    onPress={() => setShowAllReviews(!showAllReviews)}
+                                    style={styles.showMoreBtn}
+                                    activeOpacity={0.7}
+                                >
+                                    <Text style={styles.showMoreText}>
+                                        {showAllReviews ? "Voir moins" : `Voir les ${reviews.length} avis`}
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
                         </View>
-                    )}
 
-                    {/* Avis */}
-                    <View style={styles.section}>
-                        <View style={styles.sectionHead}>
-                            <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                                Avis {stats.total > 0 ? `(${stats.total})` : ""}
+                        {/* Signaler une erreur */}
+                        <TouchableOpacity onPress={handleReportError} style={styles.reportBtn} activeOpacity={0.7}>
+                            <Ionicons name="flag-outline" size={15} color={palette.muted} />
+                            <Text style={styles.reportText}>
+                                Une info est incorrecte ? <Text style={styles.reportLink}>Signale-le</Text>
                             </Text>
-                            <TouchableOpacity onPress={handleAddReview} style={styles.addReviewBtn} activeOpacity={0.85}>
-                                <Ionicons name="add" size={17} color={palette.white} />
-                                <Text style={styles.addReviewBtnText}>Avis</Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        {stats.total > 0 && <ReviewStats average={stats.average} total={stats.total} />}
-
-                        {showReviewForm && (
-                            <ReviewForm
-                                restaurantId={id!}
-                                existingReview={userReview}
-                                onSuccess={handleReviewSuccess}
-                                onCancel={() => setShowReviewForm(false)}
-                            />
-                        )}
-
-                        {reviews.length === 0 && !showReviewForm && (
-                            <View style={styles.noReviews}>
-                                <View style={styles.noReviewsIcon}>
-                                    <Ionicons name="chatbubble-ellipses-outline" size={32} color={palette.orange} />
-                                </View>
-                                <Text style={[styles.noReviewsTitle, { color: colors.text }]}>Aucun avis pour le moment</Text>
-                                <Text style={styles.noReviewsSub}>Sois le premier à partager ton expérience !</Text>
-                            </View>
-                        )}
-
-                        {displayedReviews.map((review) => (
-                            <ReviewCard
-                                key={review.id}
-                                review={review}
-                                onDeleted={loadReviews}
-                                onEdit={() => setShowReviewForm(true)}
-                            />
-                        ))}
-
-                        {reviews.length > 3 && (
-                            <TouchableOpacity
-                                onPress={() => setShowAllReviews(!showAllReviews)}
-                                style={styles.showMoreBtn}
-                                activeOpacity={0.7}
-                            >
-                                <Text style={styles.showMoreText}>
-                                    {showAllReviews ? "Voir moins" : `Voir les ${reviews.length} avis`}
-                                </Text>
-                                <Ionicons name={showAllReviews ? "chevron-up" : "chevron-down"} size={16} color={palette.orange} />
-                            </TouchableOpacity>
-                        )}
+                        </TouchableOpacity>
                     </View>
-
-                    {/* Signaler une erreur */}
-                    <TouchableOpacity onPress={handleReportError} style={styles.reportBtn} activeOpacity={0.7}>
-                        <Ionicons name="flag-outline" size={15} color={palette.gray500} />
-                        <Text style={styles.reportText}>Une info est incorrecte ? Signale-le</Text>
-                    </TouchableOpacity>
-                </ScrollView>
+                </Animated.ScrollView>
             </KeyboardAvoidingView>
+
+            {/* En-tête : boutons sur la photo, puis barre pleine quand on a défilé */}
+            <View style={[styles.header, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+                <Animated.View pointerEvents="none" style={[styles.headerBg, { opacity: headerOpacity }]} />
+                <HeaderButton label="Retour" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
+                    <LineIcon name="arrow-left" size={21} color={palette.ink} />
+                </HeaderButton>
+                <Animated.Text numberOfLines={1} style={[styles.headerTitle, { opacity: headerOpacity }]}>
+                    {restaurant.name}
+                </Animated.Text>
+                <View style={styles.headerRight}>
+                    {isOwner && (
+                        <HeaderButton label="Modifier la fiche" onPress={() => router.push(`/owner/edit/${id}`)}>
+                            <LineIcon name="pencil" size={18} color={palette.ink} />
+                        </HeaderButton>
+                    )}
+                    <HeaderButton
+                        label={isFav ? "Retirer des favoris" : "Ajouter aux favoris"}
+                        selected={isFav}
+                        onPress={handleToggleFavorite}
+                    >
+                        <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+                            <LineIcon
+                                name="heart"
+                                size={20}
+                                color={isFav ? palette.tomato : palette.ink}
+                                fill={isFav ? palette.tomato : "none"}
+                            />
+                        </Animated.View>
+                    </HeaderButton>
+                </View>
+            </View>
 
             <AuthModal
                 visible={showAuthModal}
                 onClose={() => setShowAuthModal(false)}
-                message="Connecte-toi pour ajouter des favoris ou laisser des avis"
+                message="Connecte-toi pour ajouter des favoris ou laisser des avis."
             />
-        </SafeAreaView>
+        </View>
+    )
+}
+
+function ActionButton({
+    icon,
+    label,
+    onPress,
+    primary,
+}: {
+    icon: keyof typeof Ionicons.glyphMap
+    label: string
+    onPress: () => void
+    primary?: boolean
+}) {
+    return (
+        <TouchableOpacity
+            onPress={onPress}
+            style={[styles.actionBtn, primary ? styles.actionPrimary : styles.actionSecondary]}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+        >
+            <Ionicons name={icon} size={17} color={primary ? palette.white : palette.ink} />
+            <Text style={[styles.actionText, { color: primary ? palette.white : palette.ink }]}>{label}</Text>
+        </TouchableOpacity>
+    )
+}
+
+/** Bouton rond de l'en-tête : blanc légèrement translucide, icône au trait fin. */
+function HeaderButton({
+    label,
+    onPress,
+    selected,
+    children,
+}: {
+    label: string
+    onPress: () => void
+    selected?: boolean
+    children: ReactNode
+}) {
+    return (
+        <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={selected === undefined ? undefined : { selected }}
+            hitSlop={6}
+            style={({ pressed }) => [styles.headerBtn, pressed && styles.headerBtnPressed]}
+        >
+            {children}
+        </Pressable>
     )
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+        backgroundColor: palette.paper,
     },
-    scrollContent: {
-        paddingBottom: 40,
-    },
-    loading: {
+    loadingScreen: {
         flex: 1,
-        justifyContent: "center",
+        backgroundColor: palette.paper,
         alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
     },
-    loadingPulse: {
+    loadingSticker: {
         width: 64,
         height: 64,
-        borderRadius: 32,
-        backgroundColor: palette.orangeSoft,
-        justifyContent: "center",
+        borderRadius: 20,
+        backgroundColor: palette.mustard,
         alignItems: "center",
+        justifyContent: "center",
+        transform: [{ rotate: "-6deg" }],
     },
-
-    // Image card
-    imageCard: {
-        height: 230,
-        marginHorizontal: 16,
-        marginTop: 12,
-        borderRadius: 24,
-        overflow: "hidden",
-        position: "relative",
-        backgroundColor: palette.orangeSoft,
+    backHome: {
+        marginTop: 18,
+        height: 48,
+        paddingHorizontal: 18,
+        borderRadius: radius.md,
+        backgroundColor: palette.ink,
+        justifyContent: "center",
     },
-    heroImage: {
-        width: "100%",
-        height: "100%",
+    backHomeText: {
+        fontFamily: fonts.semibold,
+        color: palette.white,
+        fontSize: 15,
     },
-    imageGradient: {
+    hero: {
+        height: HERO_HEIGHT,
+    },
+    header: {
         position: "absolute",
+        top: 0,
         left: 0,
         right: 0,
-        bottom: 0,
-        height: "55%",
-    },
-    imageActions: {
-        position: "absolute",
-        top: 12,
-        right: 12,
         flexDirection: "row",
+        alignItems: "center",
         gap: 10,
+        paddingHorizontal: 16,
+        paddingBottom: 8,
     },
-    imageBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: "rgba(0,0,0,0.35)",
-        justifyContent: "center",
-        alignItems: "center",
+    headerBg: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: palette.paper,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: palette.line,
     },
-    ratingPill: {
-        position: "absolute",
-        bottom: 14,
-        left: 14,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        backgroundColor: "rgba(255,255,255,0.95)",
-        paddingHorizontal: 11,
-        paddingVertical: 6,
-        borderRadius: 20,
-    },
-    ratingPillScore: {
-        fontSize: 13.5,
-        fontWeight: "800",
-        color: "#1C1917",
-    },
-    ratingPillCount: {
-        fontSize: 12.5,
-        fontWeight: "500",
-        color: palette.gray500,
-    },
-
-    // Title
-    titleBlock: {
-        paddingHorizontal: 20,
-        paddingTop: 18,
-        gap: 7,
-    },
-    name: {
-        fontSize: 26,
-        fontWeight: "800",
-        letterSpacing: -0.6,
-        lineHeight: 31,
-    },
-    addressRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-    },
-    addressText: {
-        fontSize: 14,
-        fontWeight: "500",
-        color: palette.gray500,
+    headerTitle: {
         flex: 1,
+        textAlign: "center",
+        fontFamily: fonts.displayBold,
+        fontSize: 17,
+        color: palette.ink,
+    },
+    headerRight: {
+        flexDirection: "row",
+        gap: 8,
+    },
+    headerBtn: {
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: palette.white,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: "rgba(23,21,15,0.08)",
+        ...shadow.soft,
+    },
+    headerBtnPressed: {
+        transform: [{ scale: 0.92 }],
+        backgroundColor: palette.white,
+    },
+    sheet: {
+        marginTop: -28,
+        borderTopLeftRadius: radius.sheet,
+        borderTopRightRadius: radius.sheet,
+        backgroundColor: palette.paper,
+        paddingHorizontal: 16,
+        paddingTop: 24,
+        gap: 24,
+    },
+    titleBlock: {
+        gap: 10,
     },
     tagsRow: {
         flexDirection: "row",
         flexWrap: "wrap",
+        gap: 6,
+    },
+    tagOutline: {
+        backgroundColor: palette.white,
+        borderWidth: 1,
+        borderColor: palette.line,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+    },
+    name: {
+        fontFamily: fonts.display,
+        fontSize: 34,
+        lineHeight: 36,
+        letterSpacing: -1.2,
+        color: palette.ink,
+    },
+    metaRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 5,
+    },
+    metaStrong: {
+        fontFamily: fonts.bold,
+        fontSize: 14,
+        color: palette.ink,
+    },
+    actionRow: {
+        flexDirection: "row",
+        gap: 8,
+        marginTop: -6,
+    },
+    actionBtn: {
+        flex: 1,
+        height: 52,
+        borderRadius: radius.md,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
         gap: 7,
-        marginTop: 4,
     },
-    catChip: {
-        backgroundColor: palette.orangeSoft,
-        paddingHorizontal: 11,
-        paddingVertical: 6,
-        borderRadius: 20,
+    actionPrimary: {
+        backgroundColor: palette.ink,
     },
-    catChipText: {
-        fontSize: 12.5,
-        fontWeight: "700",
-        color: "#9A3412",
+    actionSecondary: {
+        backgroundColor: palette.white,
+        borderWidth: 1.5,
+        borderColor: palette.ink,
     },
-    tagChip: {
-        backgroundColor: "#F1F5F9",
-        paddingHorizontal: 11,
-        paddingVertical: 6,
-        borderRadius: 20,
+    actionText: {
+        fontFamily: fonts.semibold,
+        fontSize: 14,
     },
-    tagChipText: {
-        fontSize: 12.5,
-        fontWeight: "600",
-        color: "#475569",
+    section: {
+        gap: 12,
     },
-    hoursLabelRow: {
+    sectionHead: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+    },
+    ticket: {
+        flexDirection: "row",
+        minHeight: 84,
+        borderRadius: radius.xl,
+        backgroundColor: palette.white,
+    },
+    ticketBody: {
+        flex: 1,
+        minWidth: 0,
+        padding: 16,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+    },
+    ticketImage: {
+        width: 52,
+        height: 52,
+        borderRadius: 12,
+    },
+    ticketTitle: {
+        flex: 1,
+        fontFamily: fonts.displayBold,
+        fontSize: 18,
+        lineHeight: 22,
+        color: palette.ink,
+    },
+    ticketStub: {
+        width: 104,
+        backgroundColor: palette.mustard,
+        borderTopRightRadius: radius.xl,
+        borderBottomRightRadius: radius.xl,
+        borderLeftWidth: 2,
+        borderLeftColor: "rgba(23,21,15,0.18)",
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 8,
+    },
+    notch: {
+        position: "absolute",
+        left: -10,
+        width: 18,
+        height: 18,
+        borderRadius: 9,
+        backgroundColor: palette.paper,
+    },
+    ticketPrice: {
+        fontFamily: fonts.display,
+        fontSize: 24,
+        letterSpacing: -0.8,
+        color: palette.ink,
+    },
+    conditions: {
+        flexDirection: "row",
+        gap: 12,
+        padding: 14,
+        borderRadius: radius.lg,
+        backgroundColor: palette.mustardSoft,
+    },
+    conditionsText: {
+        flex: 1,
+        fontFamily: fonts.medium,
+        fontSize: 14,
+        lineHeight: 20,
+        color: palette.ink,
+    },
+    hoursCard: {
+        backgroundColor: palette.white,
+        borderRadius: radius.xl,
+        padding: 8,
+    },
+    hoursRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: 12,
+        paddingVertical: 11,
+        gap: 12,
+    },
+    hoursRowBorder: {
+        borderBottomWidth: 1,
+        borderBottomColor: palette.lineSoft,
+    },
+    hoursToday: {
+        backgroundColor: palette.mustard,
+        borderRadius: 12,
+    },
+    hoursDayWrap: {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        marginBottom: 3,
-        flexWrap: "wrap",
-    },
-    openPill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 12,
-    },
-    openDot: {
-        width: 6,
-        height: 6,
-        borderRadius: 3,
-    },
-    openPillText: {
-        fontSize: 11.5,
-        fontWeight: "700",
-    },
-    hoursList: {
-        marginTop: 4,
-        gap: 3,
-    },
-    hoursDayRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
     },
     hoursDay: {
-        fontSize: 13.5,
-        color: palette.gray500,
-        fontWeight: "500",
-        width: 44,
+        fontFamily: fonts.regular,
+        fontSize: 15,
+        color: palette.ink,
     },
     hoursVal: {
-        fontSize: 13.5,
-        color: palette.gray500,
-        fontWeight: "500",
-        flex: 1,
+        flexShrink: 1,
         textAlign: "right",
+        fontFamily: fonts.regular,
+        fontSize: 15,
+        color: palette.ink,
+        fontVariant: ["tabular-nums"],
     },
-    hoursToday: {
-        color: "#1C1917",
-        fontWeight: "800",
+    hoursStrong: {
+        fontFamily: fonts.bold,
+    },
+    todayBadge: {
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 6,
+        backgroundColor: palette.ink,
+    },
+    todayBadgeText: {
+        fontFamily: fonts.bold,
+        fontSize: 10,
+        letterSpacing: 0.6,
+        textTransform: "uppercase",
+        color: palette.mustard,
+    },
+    descText: {
+        fontFamily: fonts.regular,
+        fontSize: 15,
+        lineHeight: 23,
+        color: palette.body,
+    },
+    placeCard: {
+        borderRadius: radius.xl,
+        backgroundColor: palette.white,
+        overflow: "hidden",
+    },
+    miniMap: {
+        height: 140,
+        backgroundColor: "#ECE8DF",
+    },
+    miniPinWrap: {
+        position: "absolute",
+        top: "50%",
+        left: "50%",
+        width: 48,
+        height: 48,
+        marginTop: -24,
+        marginLeft: -24,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    miniPinHalo: {
+        ...StyleSheet.absoluteFillObject,
+        borderRadius: 24,
+        backgroundColor: "rgba(214,58,36,0.18)",
+    },
+    miniPin: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        borderWidth: 3,
+        borderColor: palette.white,
+        backgroundColor: palette.tomato,
+        alignItems: "center",
+        justifyContent: "center",
+        ...shadow.soft,
+    },
+    miniPinDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: palette.white,
+    },
+    addressRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        padding: 14,
+    },
+    smallBtn: {
+        height: 40,
+        paddingHorizontal: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: palette.line,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    smallBtnText: {
+        fontFamily: fonts.semibold,
+        fontSize: 13,
+        color: palette.ink,
+    },
+    outlineBtn: {
+        height: 40,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        borderColor: palette.ink,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    outlineBtnText: {
+        fontFamily: fonts.semibold,
+        fontSize: 14,
+        color: palette.ink,
+    },
+    noReviews: {
+        alignItems: "center",
+        gap: 6,
+        paddingVertical: 24,
+        borderRadius: radius.xl,
+        backgroundColor: palette.white,
+    },
+    noReviewsIcon: {
+        width: 56,
+        height: 56,
+        borderRadius: 18,
+        backgroundColor: palette.mustard,
+        alignItems: "center",
+        justifyContent: "center",
+        transform: [{ rotate: "-6deg" }],
+        marginBottom: 6,
+    },
+    showMoreBtn: {
+        alignSelf: "center",
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+    },
+    showMoreText: {
+        fontFamily: fonts.semibold,
+        fontSize: 14,
+        color: palette.ink,
+        textDecorationLine: "underline",
     },
     reportBtn: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        gap: 6,
-        paddingVertical: 16,
-        marginTop: 8,
+        gap: 8,
+        paddingTop: 18,
+        paddingBottom: 8,
+        borderTopWidth: 1,
+        borderTopColor: palette.line,
     },
     reportText: {
-        fontSize: 13,
-        fontWeight: "600",
-        color: palette.gray500,
-        textDecorationLine: "underline",
-    },
-
-    // Actions
-    actionRow: {
-        flexDirection: "row",
-        gap: 10,
-        paddingHorizontal: 20,
-        marginTop: 18,
-    },
-    actionBtnPrimary: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        paddingVertical: 14,
-        borderRadius: 16,
-        backgroundColor: palette.orange,
-    },
-    actionBtnPrimaryText: {
-        color: palette.white,
-        fontSize: 15,
-        fontWeight: "700",
-    },
-    actionBtnSecondary: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        paddingVertical: 14,
-        borderRadius: 16,
-        backgroundColor: palette.white,
-        borderWidth: 1.5,
-        borderColor: palette.orangeSoft,
-    },
-    actionBtnSecondaryText: {
-        color: palette.orange,
-        fontSize: 15,
-        fontWeight: "700",
-    },
-
-    // Info card
-    infoCard: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 13,
-        marginHorizontal: 20,
-        marginTop: 22,
-        padding: 16,
-        backgroundColor: palette.white,
-        borderRadius: 18,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-        elevation: 2,
-    },
-    infoIcon: {
-        width: 42,
-        height: 42,
-        borderRadius: 13,
-        backgroundColor: palette.orangeSoft,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    infoLabel: {
-        fontSize: 11.5,
-        fontWeight: "700",
-        color: palette.gray400,
-        textTransform: "uppercase",
-        letterSpacing: 0.5,
-        marginBottom: 3,
-    },
-    infoValue: {
-        fontSize: 14.5,
-        fontWeight: "600",
-    },
-
-    // Sections
-    section: {
-        marginTop: 28,
-        paddingHorizontal: 20,
-    },
-    sectionHead: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 14,
-    },
-    sectionTitle: {
-        fontSize: 19,
-        fontWeight: "800",
-        letterSpacing: -0.4,
-    },
-    sectionCount: {
-        fontSize: 13,
-        fontWeight: "600",
-        color: palette.gray400,
-    },
-
-    // Menu carousel
-    menuCarousel: {
-        paddingRight: 20,
-        paddingBottom: 4,
-    },
-    menuCard: {
-        width: MENU_CARD_WIDTH,
-        marginRight: MENU_CARD_SPACING,
-        backgroundColor: palette.white,
-        borderRadius: 18,
-        overflow: "hidden",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.07,
-        shadowRadius: 12,
-        elevation: 3,
-    },
-    menuImageWrap: {
-        width: "100%",
-        height: 130,
-        position: "relative",
-    },
-    menuImage: {
-        width: "100%",
-        height: "100%",
-    },
-    menuPlaceholder: {
-        backgroundColor: palette.orangeSoft,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    menuPriceFloat: {
-        position: "absolute",
-        bottom: 10,
-        right: 10,
-        backgroundColor: palette.orange,
-        paddingHorizontal: 12,
-        paddingVertical: 5,
-        borderRadius: 11,
-    },
-    menuPriceFloatText: {
-        color: palette.white,
-        fontSize: 15.5,
-        fontWeight: "800",
-    },
-    menuBody: {
-        padding: 13,
-    },
-    menuTitle: {
-        fontSize: 14.5,
-        fontWeight: "700",
-        lineHeight: 19,
-        minHeight: 38,
-    },
-    dotRow: {
-        flexDirection: "row",
-        justifyContent: "center",
-        alignItems: "center",
-        gap: 5,
-        marginTop: 14,
-    },
-    dot: {
-        height: 7,
-        borderRadius: 4,
-    },
-    cardHint: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        marginTop: 16,
-        padding: 13,
-        backgroundColor: palette.orangeSoft,
-        borderRadius: 14,
-    },
-    cardHintText: {
-        fontSize: 12.5,
-        flex: 1,
-        lineHeight: 17,
-        fontWeight: "500",
-        color: "#9A3412",
-    },
-
-    // Description
-    descText: {
-        fontSize: 14.5,
-        lineHeight: 23,
-        color: palette.gray500,
-    },
-
-    // Avis
-    addReviewBtn: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: 12,
-        backgroundColor: palette.orange,
-    },
-    addReviewBtnText: {
-        color: palette.white,
-        fontSize: 13.5,
-        fontWeight: "700",
-    },
-    noReviews: {
-        alignItems: "center",
-        paddingVertical: 28,
-        gap: 8,
-    },
-    noReviewsIcon: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: palette.orangeSoft,
-        justifyContent: "center",
-        alignItems: "center",
-        marginBottom: 4,
-    },
-    noReviewsTitle: {
-        fontSize: 15.5,
-        fontWeight: "700",
-    },
-    noReviewsSub: {
-        fontSize: 13.5,
-        color: palette.gray400,
-        textAlign: "center",
-    },
-    showMoreBtn: {
-        flexDirection: "row",
-        justifyContent: "center",
-        alignItems: "center",
-        gap: 6,
-        paddingVertical: 14,
-        borderRadius: 14,
-        backgroundColor: palette.orangeSoft,
-        marginTop: 6,
-    },
-    showMoreText: {
+        fontFamily: fonts.medium,
         fontSize: 14,
-        fontWeight: "700",
-        color: palette.orange,
+        color: palette.muted,
+    },
+    reportLink: {
+        fontFamily: fonts.semibold,
+        color: palette.ink,
+        textDecorationLine: "underline",
     },
 })
