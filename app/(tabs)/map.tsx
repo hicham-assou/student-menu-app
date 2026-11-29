@@ -231,7 +231,7 @@ export default function MapScreen() {
                 showsUserLocation={locAvailable}
                 showsMyLocationButton={false}
                 showsCompass={false}
-                showsPointsOfInterest={false}
+                showsPointsOfInterests={false}
                 showsBuildings={false}
                 userInterfaceStyle="light"
                 customMapStyle={etiquetteMapStyle}

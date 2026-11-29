@@ -430,7 +430,7 @@ export default function RestaurantDetailScreen() {
                                                 rotateEnabled={false}
                                                 pitchEnabled={false}
                                                 toolbarEnabled={false}
-                                                showsPointsOfInterest={false}
+                                                showsPointsOfInterests={false}
                                                 showsBuildings={false}
                                                 showsCompass={false}
                                                 userInterfaceStyle="light"
