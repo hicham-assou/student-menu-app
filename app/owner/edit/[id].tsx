@@ -32,7 +32,7 @@ import { HoursEditor } from "@/components/owner/HoursEditor"
 import { CategoryRegimeModal } from "@/components/discovery/CategoryRegimeModal"
 import * as ImagePicker from "expo-image-picker"
 import { supabase } from "@/lib/supabase"
-import FormData from "form-data"
+import { imageExtension, uploadPickedImage } from "@/lib/storage"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 
 export default function EditRestaurantScreen() {
@@ -75,6 +75,7 @@ export default function EditRestaurantScreen() {
                 allowsEditing: true,
                 aspect: [16, 9],
                 quality: 0.8,
+                base64: true,
             })
 
             if (!result.canceled && result.assets[0]) {
@@ -89,25 +90,9 @@ export default function EditRestaurantScreen() {
     const uploadImage = async (asset: ImagePicker.ImagePickerAsset) => {
         setUploading(true)
         try {
-            const fileName = `restaurant-${id}-${Date.now()}.jpg`
-            const filePath = `restaurants/${fileName}`
-
-            const formData = new FormData()
-            formData.append("file", {
-                uri: asset.uri,
-                name: fileName,
-                type: "image/jpeg",
-            } as any)
-
-            const { data, error } = await supabase.storage.from("restaurant-images").upload(filePath, formData, {
-                contentType: "image/jpeg",
-                upsert: true,
-            })
-
-            if (error) throw error
-
-            const { data: urlData } = supabase.storage.from("restaurant-images").getPublicUrl(filePath)
-            setImage(urlData.publicUrl)
+            const filePath = `restaurants/restaurant-${id}-${Date.now()}.${imageExtension(asset)}`
+            const publicUrl = await uploadPickedImage(asset, filePath, { upsert: true })
+            setImage(publicUrl)
 
             CustomAlertManager.alert("Succès", "Image uploadée avec succès", "success")
         } catch (error) {
@@ -190,31 +175,22 @@ export default function EditRestaurantScreen() {
                 allowsEditing: true,
                 aspect: [4, 3],
                 quality: 0.8,
+                base64: true,
             })
 
             if (!result.canceled && result.assets[0]) {
                 setUploading(true)
-                const imageUri = result.assets[0].uri
-                const fileName = `menu-${id}-${menuIndex}-${Date.now()}.jpg`
+                const asset = result.assets[0]
+                const fileName = `menu-${id}-${menuIndex}-${Date.now()}.${imageExtension(asset)}`
 
-                const formData = new FormData()
-                formData.append("file", {
-                    uri: imageUri,
-                    name: fileName,
-                    type: "image/jpeg",
-                } as any)
-
-                const { data, error } = await supabase.storage.from("restaurant-images").upload(fileName, formData)
-
-                if (error) {
+                let publicUrl: string
+                try {
+                    publicUrl = await uploadPickedImage(asset, fileName)
+                } catch (error) {
                     console.error("Upload error:", error)
                     CustomAlertManager.alert("Erreur", "Impossible d'uploader l'image", "error")
                     return
                 }
-
-                const {
-                    data: { publicUrl },
-                } = supabase.storage.from("restaurant-images").getPublicUrl(fileName)
 
                 handleMenuChange(menuIndex, "image_url", publicUrl)
                 CustomAlertManager.alert("Succès", "Image uploadée avec succès", "success")

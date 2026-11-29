@@ -6,6 +6,7 @@ import * as ImagePicker from "expo-image-picker"
 import { useCallback, useState } from "react"
 import { useAuth } from "@/contexts/AuthContext"
 import { supabase } from "@/lib/supabase"
+import { imageExtension, uploadPickedImage } from "@/lib/storage"
 import { getFavorites } from "@/lib/favorites"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 import { Button } from "@/components/ui/Button"
@@ -81,30 +82,14 @@ export default function ProfileScreen() {
                 allowsEditing: true,
                 aspect: [1, 1],
                 quality: 0.8,
+                base64: true,
             })
 
             if (!result.canceled && result.assets[0]) {
                 setUploading(true)
-                const imageUri = result.assets[0].uri
-
-                const fileExt = imageUri.split(".").pop()
-                const fileName = `${user?.id}-${Date.now()}.${fileExt}`
-                const filePath = `${fileName}`
-
-                const formData = new FormData()
-                formData.append("file", {
-                    uri: imageUri,
-                    name: fileName,
-                    type: `image/${fileExt}`,
-                } as any)
-
-                const { error: uploadError } = await supabase.storage.from("restaurant-images").upload(filePath, formData)
-
-                if (uploadError) throw uploadError
-
-                const {
-                    data: { publicUrl },
-                } = supabase.storage.from("restaurant-images").getPublicUrl(filePath)
+                const asset = result.assets[0]
+                const filePath = `${user?.id}-${Date.now()}.${imageExtension(asset)}`
+                const publicUrl = await uploadPickedImage(asset, filePath)
 
                 const { error: updateError } = await supabase
                     .from("profiles")
