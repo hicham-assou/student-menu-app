@@ -174,7 +174,7 @@ export default function FavoritesScreen() {
                             </View>
                             <Ionicons name="chevron-forward" size={20} color={palette.white} />
                         </TouchableOpacity>
-                    ) : null
+                    ) : undefined
                 }
             />
         </SafeAreaView>

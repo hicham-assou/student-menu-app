@@ -684,7 +684,7 @@ const styles = StyleSheet.create({
         backgroundColor: palette.sand,
     },
     uploadingOverlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(23,21,15,0.45)",
         alignItems: "center",
         justifyContent: "center",

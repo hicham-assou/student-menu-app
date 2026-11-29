@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
         color: palette.ink,
     },
     backdrop: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: palette.inkOverlay,
     },
     pickerSheet: {

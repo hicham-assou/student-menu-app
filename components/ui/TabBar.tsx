@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import type { BottomTabBarProps } from "@react-navigation/bottom-tabs"
+import type { BottomTabBarProps } from "expo-router/js-tabs"
 import { fonts, palette, shadow } from "@/constants/theme"
 
 const ICONS: Record<string, { on: keyof typeof Ionicons.glyphMap; off: keyof typeof Ionicons.glyphMap }> = {
@@ -12,7 +12,7 @@ const ICONS: Record<string, { on: keyof typeof Ionicons.glyphMap; off: keyof typ
 }
 
 /** Barre d'onglets flottante encre, onglet actif sur fond moutarde. */
-export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
     const insets = useSafeAreaInsets()
     return (
         <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
@@ -24,9 +24,9 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
                     const icon = ICONS[route.name] ?? { on: "ellipse", off: "ellipse-outline" }
 
                     const onPress = () => {
-                        const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true })
+                        const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true })
                         if (!focused && !event.defaultPrevented) {
-                            navigation.navigate(route.name, route.params)
+                            navigateToTab(route.key)
                         }
                     }
 
@@ -34,7 +34,7 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
                         <TouchableOpacity
                             key={route.key}
                             onPress={onPress}
-                            onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
+                            onLongPress={() => emitter.emit({ type: "tabLongPress", target: route.key })}
                             accessibilityRole="tab"
                             accessibilityState={{ selected: focused }}
                             accessibilityLabel={label}
