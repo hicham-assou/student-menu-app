@@ -11,11 +11,6 @@ export default {
     icon: "./assets/images/icon.png",
     scheme: "studentmenuapp",
     userInterfaceStyle: "automatic",
-    splash: {
-      image: "./assets/images/splash-icon.png",
-      resizeMode: "contain",
-      backgroundColor: "#ffffff",
-    },
     assetBundlePatterns: ["**/*"],
     ios: {
       supportsTablet: true,
@@ -73,6 +68,17 @@ export default {
       "expo-font",
       "expo-image",
       "expo-web-browser",
+      // Écran de démarrage : réglé ici depuis le SDK 56 (l'ancienne clé
+      // « splash » n'est plus appliquée quand le plugin est déclaré).
+      [
+        "expo-splash-screen",
+        {
+          image: "./assets/images/splash-icon.png",
+          resizeMode: "contain",
+          backgroundColor: "#ffffff",
+        },
+      ],
+      "expo-status-bar",
       [
         "expo-location",
         {

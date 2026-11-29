@@ -664,7 +664,7 @@ const styles = StyleSheet.create({
         paddingBottom: 8,
     },
     headerBg: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: palette.paper,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: palette.line,
@@ -919,7 +919,7 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     miniPinHalo: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         borderRadius: 24,
         backgroundColor: "rgba(214,58,36,0.18)",
     },

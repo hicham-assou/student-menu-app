@@ -226,7 +226,7 @@ export default function MapScreen() {
             {markerFactory}
             <MapView
                 ref={mapRef}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
                 initialRegion={DEFAULT_REGION}
                 showsUserLocation={locAvailable}
                 showsMyLocationButton={false}

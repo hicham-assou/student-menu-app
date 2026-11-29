@@ -141,7 +141,7 @@ export function CategoryRegimeModal({
 
 const styles = StyleSheet.create({
     backdrop: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: palette.inkOverlay,
     },
     sheet: {

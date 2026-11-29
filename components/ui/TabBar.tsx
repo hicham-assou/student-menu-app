@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import type { BottomTabBarProps } from "@react-navigation/bottom-tabs"
+import type { BottomTabBarProps } from "expo-router/js-tabs"
 import { fonts, palette, shadow } from "@/constants/theme"
 
 const ICONS: Record<string, { on: keyof typeof Ionicons.glyphMap; off: keyof typeof Ionicons.glyphMap }> = {
