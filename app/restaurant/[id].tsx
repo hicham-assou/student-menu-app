@@ -8,11 +8,11 @@ import {
     Platform,
     Pressable,
     RefreshControl,
-    ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
+    type ScrollViewInstance,
 } from "react-native"
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router"
@@ -61,7 +61,7 @@ export default function RestaurantDetailScreen() {
     const [showAllReviews, setShowAllReviews] = useState(false)
     const [isOwner, setIsOwner] = useState(false)
 
-    const mainScrollRef = useRef<ScrollView>(null)
+    const mainScrollRef = useRef<ScrollViewInstance>(null)
     const reviewsY = useRef(0)
     // Défilement (pour remplir l'en-tête) et petit « pop » du cœur
     const scrollY = useRef(new Animated.Value(0)).current

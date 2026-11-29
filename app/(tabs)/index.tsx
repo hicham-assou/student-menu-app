@@ -317,7 +317,7 @@ export default function HomeScreen() {
                             <Ionicons name="add-circle-outline" size={18} color={palette.ink} />
                             <Text style={styles.suggestText}>Un resto manque ? Suggère-le</Text>
                         </TouchableOpacity>
-                    ) : null
+                    ) : undefined
                 }
                 ListEmptyComponent={
                     loading ? (

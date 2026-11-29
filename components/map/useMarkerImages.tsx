@@ -15,6 +15,10 @@ import { MarkerArt, MARKER_H, MARKER_W, type MarkerSpec } from "@/components/map
  * On contourne en dessinant chaque épingle hors écran avec react-native-svg,
  * en la convertissant en PNG (toDataURL), puis en la donnant à la carte via
  * la prop `image`. Une image a sa vraie taille, rien n'est coupé.
+ *
+ * Depuis le SDK 58 (react-native-maps 1.29), le code natif mesure à nouveau
+ * la taille des vues d'épingle : ce contournement pourrait être retiré
+ * après vérification sur téléphone. Il reste valable dans tous les cas.
  */
 
 /** clé du dessin → image PNG (data URI), ou null si la conversion a échoué */
