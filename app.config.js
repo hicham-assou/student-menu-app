@@ -6,7 +6,7 @@ export default {
   expo: {
     name: "stud'Table",
     slug: "studTable",
-    version: "1.1.0",
+    version: "1.1.1",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
     scheme: "studentmenuapp",
@@ -65,6 +65,19 @@ export default {
     },
     plugins: [
       "expo-router",
+      // R8 désactivé : depuis le SDK 58 (AGP 9, R8 en mode strict), il supprime
+      // le constructeur de WorkDatabase_Impl (WorkManager, utilisé par
+      // react-native-maps) et l'app plante au lancement en version Play Store.
+      // Voir react-native-maps#6044. À réactiver avec des règles « keep » testées.
+      [
+        "expo-build-properties",
+        {
+          android: {
+            enableMinifyInReleaseBuilds: false,
+            enableShrinkResourcesInReleaseBuilds: false,
+          },
+        },
+      ],
       "expo-font",
       "expo-image",
       "expo-web-browser",
