@@ -10,7 +10,10 @@ import { BackButton } from "@/components/ui/kit"
 import { CustomAlertManager } from "@/components/customAlert/CustomAlert"
 import { fonts, palette, radius, type } from "@/constants/theme"
 
-/** Demande d'un lien de réinitialisation (ancien lien « Mot de passe oublié ? » de la connexion). */
+/**
+ * Demande d'un lien de réinitialisation. L'e-mail (supabase/templates/reset-password.html)
+ * ouvre la page web docs/reset-password.html, où l'on choisit le nouveau mot de passe.
+ */
 export default function ForgotPasswordScreen() {
     const router = useRouter()
     const params = useLocalSearchParams<{ email?: string }>()
@@ -31,10 +34,10 @@ export default function ForgotPasswordScreen() {
             if (error) {
                 const raw = (error.message || "").toLowerCase()
                 let errorMessage = "Impossible d'envoyer l'e-mail pour le moment. Réessaie."
-                if (raw.includes("invalid email")) {
+                if (error.status === 429) {
+                    errorMessage = "Tu viens déjà de demander un lien. Attends un peu avant de réessayer."
+                } else if (raw.includes("invalid")) {
                     errorMessage = "Format d'e-mail invalide"
-                } else if (raw.includes("not found")) {
-                    errorMessage = "Aucun compte ne correspond à cet e-mail"
                 }
                 throw new Error(errorMessage)
             }
@@ -82,8 +85,9 @@ export default function ForgotPasswordScreen() {
                         <View style={styles.success} accessibilityLiveRegion="polite">
                             <Ionicons name="checkmark" size={20} color={palette.greenDark} style={{ marginTop: 1 }} />
                             <Text style={styles.successText}>
-                                <Text style={{ fontFamily: fonts.bold }}>Lien envoyé. </Text>
-                                Regarde dans ta boîte mail (et dans les spams).
+                                <Text style={{ fontFamily: fonts.bold }}>C'est parti. </Text>
+                                Si un compte existe avec cet e-mail, le lien arrive d'ici quelques minutes. Il est
+                                valable 1 heure. Pense à regarder dans les spams.
                             </Text>
                         </View>
                     )}
